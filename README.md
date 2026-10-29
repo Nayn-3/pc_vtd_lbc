@@ -1,6 +1,339 @@
-# PC Bot
+# PC Bot 🖥️💸
 
-Bot qui surveille **Vinted** et **Leboncoin** et envoie sur **Discord** les bonnes affaires
-de composants PC gaming d'occasion (GPU, CPU, cartes mères, RAM, SSD, alimentations, kits).
+Bot personnel qui surveille **Vinted** et **Leboncoin** et t'envoie sur **Discord**, dans un
+salon par type de composant, les **bonnes affaires de composants PC gaming d'occasion** :
+cartes graphiques, processeurs, cartes mères, RAM, SSD, alimentations et kits (CPU + carte
+mère + RAM).
 
-> Documentation complète à venir.
+Chaque alerte est une **fiche** qui explique pourquoi l'annonce est intéressante : prix
+comparé au marché, marge potentielle, plateforme (AM4, AM5, LGA1700…), état, défaut
+réparable éventuel et points de vigilance.
+
+---
+
+## Sommaire
+
+1. [Comment le bot repère une bonne affaire](#1-comment-le-bot-repère-une-bonne-affaire)
+2. [Installation sur Windows](#2-installation-sur-windows)
+3. [Créer le serveur Discord et les webhooks](#3-créer-le-serveur-discord-et-les-webhooks)
+4. [Configuration](#4-configuration)
+5. [Utilisation](#5-utilisation)
+6. [Ne pas se faire repérer comme robot](#6-ne-pas-se-faire-repérer-comme-robot)
+7. [Passer sur un VPS (Docker)](#7-passer-sur-un-vps-docker)
+8. [Développement](#8-développement)
+9. [Dépannage](#9-dépannage)
+
+---
+
+## 1. Comment le bot repère une bonne affaire
+
+À chaque tournée (toutes les ~5 minutes), le bot lance une série de recherches larges
+(« rtx », « ryzen », « ddr5 »…) sur les deux sites, uniquement **avec livraison**, puis
+analyse chaque nouvelle annonce :
+
+1. **Reconnaissance du composant** à partir du titre, grâce au catalogue
+   [`pc_bot/data/catalog.yaml`](pc_bot/data/catalog.yaml) :
+   - GPU : RTX 2060 à RTX 5090, RX 5600 XT à RX 9070 XT, Intel Arc ;
+   - CPU : Ryzen 3000 à 9000 (AM4/AM5), Intel Core 10e à 14e gen, Core Ultra ;
+   - cartes mères par chipset (A520, B550, X570, B650, X870, B760, Z790…) ;
+   - RAM DDR4/DDR5 à partir de 16 Go, SSD à partir de 480 Go, alimentations à partir de 550 W ;
+   - **kits** : au moins deux pièces parmi CPU, carte mère et RAM, valorisés comme la
+     somme des pièces vendues séparément.
+
+   Les modèles trop anciens sont ignorés. Sont aussi écartés : les PC complets (option
+   activable), le matériel pour PC portable, les accessoires et boîtes vides, les annonces
+   « recherche… » et les lots de plusieurs exemplaires.
+2. **Analyse de l'état** (titre + description) :
+   - ❌ **rejeté** : PCB ou puce manquants, artefacts, mémoire défaillante, composant
+     brûlé, fondu ou oxydé, code 43, instabilité, ou « HS » sans cause identifiée ;
+   - 🔧 **réparable** (accepté avec une remise plus forte, 45 % par défaut) : pins
+     tordus, ventilateur HS, pâte thermique à refaire, BIOS à flasher, clip cassé ;
+   - ✅ **points positifs** : garantie, facture, boîte d'origine, testé, jamais
+     overclocké…
+   - Les négations sont comprises : « aucun artefact » ou « pas de pins tordus » ne
+     déclenchent pas de rejet.
+3. **Prix de référence** :
+   - le bot **enregistre le prix de chaque annonce fonctionnelle** qu'il voit, dans une
+     base SQLite locale ;
+   - dès qu'il a vu au moins 5 annonces d'un même modèle sur les 30 derniers jours, la
+     référence devient la **médiane de ces prix**, donc le vrai marché ;
+   - avant cela, il utilise le prix estimé du catalogue.
+4. **Décision** : l'annonce est une bonne affaire si son prix est au moins **20 % sous la
+   référence**, sous le budget maximum de sa catégorie, et pas anormalement bas (moins de
+   15 % de la référence, souvent une arnaque).
+5. **Notification** dans le salon Discord de la catégorie. Une annonce déjà notifiée est
+   re-signalée seulement si son prix baisse encore d'au moins 10 %.
+
+> 💡 Les premiers jours, la référence vient du catalogue, dont les prix sont approximatifs.
+> Plus le bot tourne, plus il s'appuie sur les prix réellement observés. Tu peux corriger
+> une estimation dans `pricing.overrides` (voir la section 4).
+
+---
+
+## 2. Installation sur Windows
+
+### Prérequis
+
+1. **Python 3.11 ou plus récent** : télécharge-le sur <https://www.python.org/downloads/>.
+   ⚠️ Pendant l'installation, coche **« Add python.exe to PATH »**.
+2. **Git** (facultatif mais conseillé) : <https://git-scm.com/download/win>.
+
+### Récupérer le projet
+
+Ouvre **PowerShell** dans le dossier de ton choix :
+
+```bash
+git clone https://github.com/Nayn-2/PC_bot.git
+```
+
+```bash
+cd PC_bot
+```
+
+Sans Git, tu peux aussi télécharger le ZIP depuis GitHub (bouton **Code → Download ZIP**)
+et l'extraire.
+
+### Créer l'environnement Python et installer les dépendances
+
+```bash
+python -m venv .venv
+```
+
+```bash
+.venv\Scripts\activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+> Si PowerShell refuse d'exécuter `activate`, lance une fois
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, puis réessaie.
+
+À chaque nouvelle session PowerShell, pense à réactiver l'environnement avec
+`.venv\Scripts\activate` avant de lancer le bot.
+
+---
+
+## 3. Créer le serveur Discord et les webhooks
+
+1. Dans Discord, clique sur **+** (à gauche) → **Créer le mien** → **Pour moi et mes
+   amis** → nomme le serveur (par exemple « PC Bot »).
+2. Crée un **salon textuel** par catégorie, par exemple : `#gpu`, `#cpu`, `#carte-mere`,
+   `#ram`, `#ssd`, `#alim`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
+3. Pour chaque salon : ⚙️ **Modifier le salon → Intégrations → Webhooks → Nouveau
+   webhook → Copier l'URL du webhook**.
+4. Copie `.env.example` en `.env` :
+
+   ```bash
+   copy .env.example .env
+   ```
+
+5. Ouvre `.env` avec le Bloc-notes et colle chaque URL au bon endroit :
+
+   ```ini
+   DISCORD_WEBHOOK_GPU=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_CPU=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_MOTHERBOARD=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_RAM=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_SSD=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_PSU=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_KIT=https://discord.com/api/webhooks/...
+   DISCORD_WEBHOOK_DEFAULT=https://discord.com/api/webhooks/...   # salon #bot-status
+   ```
+
+   Une catégorie sans webhook utilise `DISCORD_WEBHOOK_DEFAULT`.
+6. Vérifie que tout fonctionne : chaque salon doit recevoir une fiche d'exemple
+   marquée `[TEST]`.
+
+   ```bash
+   python -m pc_bot test-discord
+   ```
+
+> 🔒 Une URL de webhook permet à n'importe qui d'écrire dans ton salon : ne la partage pas.
+> Le fichier `.env` est exclu de Git.
+
+---
+
+## 4. Configuration
+
+Tous les réglages par défaut sont dans
+[`pc_bot/data/default_config.yaml`](pc_bot/data/default_config.yaml), avec des
+commentaires. Pour les changer, copie l'exemple :
+
+```bash
+copy config\config.example.yaml config\config.yaml
+```
+
+Dans `config/config.yaml`, ne garde **que les clés que tu modifies** : le reste reprend
+les valeurs par défaut. Exemple :
+
+```yaml
+pricing:
+  deal_threshold: 0.25          # exiger 25 % de remise au lieu de 20 %
+  max_price:
+    gpu: 500                    # pas de GPU au-dessus de 500 €
+  overrides:
+    "gpu:rtx 3070": 240         # corrige le prix de référence du catalogue
+    "cpu:ryzen 7 5800x3d": 190
+
+general:
+  quiet_hours: [1, 8]           # le bot dort de 1 h à 8 h
+
+searches:                       # remplace entièrement la liste des recherches
+  - {query: "rtx", max_price: 500}
+  - {query: "ryzen", max_price: 600}
+  - {query: "b550", max_price: 150}
+```
+
+Réglages principaux :
+
+| Clé | Rôle | Défaut |
+| --- | --- | --- |
+| `general.interval_seconds` / `jitter_seconds` | pause entre deux tournées (± aléatoire) | 300 ± 120 s |
+| `general.quiet_hours` | heures où le bot ne cherche pas | 2 h à 7 h |
+| `general.max_listing_age_hours` | ignore les annonces plus anciennes | 12 h |
+| `general.include_full_pcs` | notifier aussi les PC complets | `false` |
+| `pricing.deal_threshold` | remise minimale pour une affaire | 20 % |
+| `pricing.repairable_threshold` | remise minimale si défaut réparable | 45 % |
+| `pricing.min_samples` / `history_days` | annonces nécessaires pour la médiane, fenêtre | 5 annonces / 30 jours |
+| `pricing.max_price.<catégorie>` | budget maximum par catégorie | voir le fichier |
+| `sources.<site>.enabled` | activer ou désactiver Vinted / Leboncoin | `true` |
+| `sources.leboncoin.mode` | `api` ou `html` (page de résultats) | `api` |
+
+Pour connaître la clé d'un modèle (à utiliser dans `overrides`), lance la commande
+`analyze` de la section suivante, ou regarde le catalogue : les clés sont de la forme
+`catégorie:modèle`, par exemple `gpu:rtx 4070 super`, `motherboard:b650` ou `ram:ddr5-32`.
+
+---
+
+## 5. Utilisation
+
+Toutes les commandes se lancent depuis le dossier du projet, environnement activé.
+
+| Commande | Effet |
+| --- | --- |
+| `python -m pc_bot` | surveille en continu (Ctrl+C pour arrêter) |
+| `python -m pc_bot once` | une seule tournée, pratique pour tester |
+| `python -m pc_bot test-discord` | envoie une fiche d'exemple dans chaque salon |
+| `python -m pc_bot analyze "RTX 3070 pins tordus" 150` | montre comment le bot juge une annonce |
+| `python -m pc_bot prices` | prix médians observés par modèle |
+| `python -m pc_bot -v once` | tournée avec logs détaillés (raison de chaque rejet) |
+
+Les logs sont aussi écrits dans `logs/pc_bot.log`, et l'historique des prix dans
+`data/pc_bot.sqlite`.
+
+**Lancer le bot au démarrage de Windows** (facultatif) : crée un fichier
+`lancer_pc_bot.bat` contenant :
+
+```bat
+cd /d C:\chemin\vers\PC_bot
+call .venv\Scripts\activate
+python -m pc_bot
+```
+
+Place ensuite un raccourci vers ce fichier dans le dossier de démarrage (`Win + R`, puis
+`shell:startup`).
+
+---
+
+## 6. Ne pas se faire repérer comme robot
+
+Le bot est conçu pour rester discret et se comporter comme un visiteur normal :
+
+- **empreinte de vrai navigateur** : `curl_cffi` imite Chrome (TLS, HTTP/2, en-têtes),
+  ce qui passe les protections anti-bot (Cloudflare, DataDome) bien mieux que `requests` ;
+- **session réaliste** : visite de la page d'accueil, cookies conservés, en-têtes
+  `Referer` et `Accept-Language` en français ;
+- **rythme humain** : 4 à 10 s aléatoires entre deux requêtes, ordre des recherches
+  mélangé, intervalle entre tournées variable, et pause la nuit ;
+- **retrait automatique** : en cas de captcha ou d'erreur 403/429, le site est mis en
+  pause 15 min, puis 30, 60… jusqu'à 3 h, avec une nouvelle session. Tu reçois un
+  message dans `#bot-status` ;
+- **peu de requêtes** : quelques recherches larges plutôt qu'une par modèle, et la
+  description Vinted n'est chargée que pour les annonces candidates.
+
+Conseils :
+
+- ne descends pas `interval_seconds` sous 180 s et n'ajoute pas trop de recherches.
+  Environ 15 recherches toutes les 5 minutes, c'est raisonnable ;
+- sur un **VPS**, les adresses IP de datacenter sont souvent bloquées par Leboncoin :
+  prévois un **proxy résidentiel** (variable `PC_BOT_PROXY` dans `.env`), ou passe
+  `sources.leboncoin.mode` à `html` ;
+- reste en usage personnel et raisonnable : les conditions d'utilisation de Vinted et de
+  Leboncoin encadrent la collecte automatisée.
+
+---
+
+## 7. Passer sur un VPS (Docker)
+
+Sur un serveur Linux avec Docker installé :
+
+```bash
+git clone https://github.com/Nayn-2/PC_bot.git && cd PC_bot
+```
+
+```bash
+cp .env.example .env && nano .env
+```
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+docker compose logs -f
+```
+
+La configuration (`config/`), la base de prix (`data/`) et les logs (`logs/`) sont
+conservés sur le serveur. Pour reprendre ton historique de prix, copie ton fichier
+`data/pc_bot.sqlite` dans le dossier `data/` du serveur.
+
+---
+
+## 8. Développement
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+pytest
+```
+
+```bash
+ruff check .
+```
+
+Organisation du code :
+
+| Module | Rôle |
+| --- | --- |
+| `pc_bot/catalog.py` + `data/catalog.yaml` | reconnaissance des composants et prix catalogue |
+| `pc_bot/condition.py` | défauts rédhibitoires, réparables, points positifs |
+| `pc_bot/pricing.py` + `storage.py` | historique SQLite et prix médian |
+| `pc_bot/analyzer.py` | décision « bonne affaire » et contenu de la fiche |
+| `pc_bot/http.py` | client HTTP discret (délais, pauses, empreinte navigateur) |
+| `pc_bot/sources/` | connecteurs Vinted et Leboncoin |
+| `pc_bot/notifier.py` | fiches Discord et routage par salon |
+| `pc_bot/runner.py` / `cli.py` | boucle principale et ligne de commande |
+
+**Git** : chaque fonctionnalité est développée sur sa propre branche (`feature/...`,
+`fix/...`, `ci/...`, `docs/...`), avec des commits au format *Conventional Commits*
+(`feat:`, `fix:`, `test:`, `docs:`…), puis fusionnée avec `--no-ff` pour garder
+l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux et Windows
+à chaque push.
+
+---
+
+## 9. Dépannage
+
+| Problème | Solution |
+| --- | --- |
+| `python` n'est pas reconnu | réinstalle Python en cochant « Add to PATH » |
+| Aucune notification | lance `python -m pc_bot test-discord`, puis `python -m pc_bot -v once` pour voir les rejets |
+| « bloqué (HTTP 403) » dans les logs | normal de temps en temps : le bot fait une pause. Si c'est permanent, augmente les délais ou utilise un proxy |
+| Leboncoin ne renvoie plus rien | essaie `sources.leboncoin.mode: html` : le format de l'API a peut-être changé |
+| Trop d'alertes | augmente `deal_threshold` ou baisse les `max_price` |
+| Un modèle a un prix de référence faux | corrige-le dans `pricing.overrides` |
+| Une annonce HS est passée | ajoute le motif dans `pc_bot/condition.py` (liste `FATAL`) avec un test |
