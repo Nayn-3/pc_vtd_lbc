@@ -1,0 +1,86 @@
+# Configuration par défaut de PC Bot.
+# Ne modifie pas ce fichier : copie config/config.example.yaml en config/config.yaml
+# et ne garde que les clés que tu veux changer (elles sont fusionnées avec celles-ci).
+
+general:
+  # Pause moyenne entre deux tournées de recherche (secondes) et variation aléatoire (+/-).
+  interval_seconds: 300
+  jitter_seconds: 120
+  # Le bot dort pendant ces heures (heure locale), comme un humain. null pour désactiver.
+  quiet_hours: [2, 7]
+  # Ignore les annonces publiées il y a plus de X heures (évite le flood au démarrage).
+  max_listing_age_hours: 12
+  database: data/pc_bot.sqlite
+  log_file: logs/pc_bot.log
+  # Inclure les PC complets (désactivé : seuls les composants et kits sont notifiés).
+  include_full_pcs: false
+
+pricing:
+  # Fenêtre de l'historique utilisé pour calculer le prix médian d'un modèle.
+  history_days: 30
+  # Nombre minimum d'annonces observées avant de faire confiance à la médiane.
+  min_samples: 5
+  # Remise minimale par rapport au prix de référence pour être une "bonne affaire".
+  deal_threshold: 0.20
+  # Remise minimale exigée pour un composant avec un défaut réparable.
+  repairable_threshold: 0.45
+  # Sous ce ratio du prix de référence, l'annonce est jugée suspecte (arnaque, boîte vide...).
+  scam_ratio: 0.15
+  # Prix maximum par catégorie ("pas trop cher").
+  max_price:
+    gpu: 700
+    cpu: 400
+    motherboard: 250
+    ram: 250
+    ssd: 200
+    psu: 150
+    kit: 900
+  # Remplace la valeur de référence du catalogue pour certains modèles, ex. "gpu:rtx 3070": 240
+  overrides: {}
+
+http:
+  # Navigateur imité (empreinte TLS/HTTP2 réaliste via curl_cffi).
+  impersonate: chrome
+  # Délai aléatoire entre deux requêtes vers un même site (secondes).
+  min_delay: 4
+  max_delay: 10
+  timeout: 25
+  # Pause d'un site après un blocage (403/captcha), doublée à chaque nouveau blocage.
+  block_cooldown_minutes: 15
+  max_cooldown_minutes: 180
+  # Proxy optionnel, ex. "http://user:pass@host:port" (peut aussi venir de PC_BOT_PROXY).
+  proxy: null
+
+sources:
+  vinted:
+    enabled: true
+    domain: www.vinted.fr
+    per_page: 48
+    # Récupère la description des annonces candidates pour détecter les défauts.
+    fetch_descriptions: true
+  leboncoin:
+    enabled: true
+    # Uniquement les annonces avec livraison.
+    shippable_only: true
+    limit: 35
+    # Identifiant de catégorie Leboncoin optionnel (null = toutes catégories).
+    category: null
+
+# Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
+# pour reconnaître le composant : une recherche large suffit.
+searches:
+  - {query: "rtx", max_price: 700}
+  - {query: "radeon rx", max_price: 700}
+  - {query: "carte graphique", max_price: 700}
+  - {query: "intel arc", max_price: 300}
+  - {query: "ryzen", max_price: 900}
+  - {query: "intel core i5", max_price: 400}
+  - {query: "intel core i7", max_price: 400}
+  - {query: "intel core i9", max_price: 400}
+  - {query: "carte mère", max_price: 900}
+  - {query: "ddr4", max_price: 250}
+  - {query: "ddr5", max_price: 900}
+  - {query: "ssd nvme", max_price: 200}
+  - {query: "alimentation pc", max_price: 150}
+  - {query: "kit am4", max_price: 900}
+  - {query: "kit am5", max_price: 900}

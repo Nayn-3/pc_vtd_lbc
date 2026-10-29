@@ -1,0 +1,137 @@
+"""Structures de données partagées par tout le projet."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+
+
+class Category(StrEnum):
+    GPU = "gpu"
+    CPU = "cpu"
+    MOTHERBOARD = "motherboard"
+    RAM = "ram"
+    SSD = "ssd"
+    PSU = "psu"
+    KIT = "kit"
+
+    @property
+    def label(self) -> str:
+        return CATEGORY_LABELS[self]
+
+
+CATEGORY_LABELS = {
+    Category.GPU: "Carte graphique",
+    Category.CPU: "Processeur",
+    Category.MOTHERBOARD: "Carte mère",
+    Category.RAM: "Mémoire vive",
+    Category.SSD: "SSD",
+    Category.PSU: "Alimentation",
+    Category.KIT: "Kit / lot",
+}
+
+
+@dataclass
+class Listing:
+    """Une annonce telle que récupérée sur une plateforme."""
+
+    source: str
+    id: str
+    title: str
+    price: float
+    url: str
+    description: str = ""
+    image_url: str | None = None
+    location: str | None = None
+    published_at: datetime | None = None
+    shipping_price: float | None = None
+    buyer_total: float | None = None
+    condition: str | None = None
+    seller: str | None = None
+    seller_is_pro: bool = False
+    description_checked: bool = True
+
+    @property
+    def uid(self) -> str:
+        return f"{self.source}:{self.id}"
+
+    @property
+    def text(self) -> str:
+        return f"{self.title}\n{self.description}"
+
+    def age_hours(self, now: datetime | None = None) -> float | None:
+        if self.published_at is None:
+            return None
+        now = now or datetime.now(UTC)
+        return (now - self.published_at).total_seconds() / 3600
+
+
+@dataclass(frozen=True)
+class Component:
+    """Un composant reconnu dans une annonce, avec sa valeur de référence catalogue."""
+
+    category: Category
+    key: str
+    label: str
+    ref_price: float
+    platform: str | None = None
+    notes: tuple[str, ...] = ()
+
+
+@dataclass
+class Classification:
+    category: Category | None
+    components: list[Component] = field(default_factory=list)
+    rejection: str | None = None
+
+    @property
+    def label(self) -> str:
+        return " + ".join(c.label for c in self.components)
+
+
+class ConditionStatus(StrEnum):
+    OK = "ok"
+    REPAIRABLE = "repairable"
+    DEFECTIVE = "defective"
+
+
+@dataclass
+class ConditionReport:
+    status: ConditionStatus
+    issues: list[str] = field(default_factory=list)
+    positives: list[str] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        return {
+            ConditionStatus.OK: "Fonctionnel",
+            ConditionStatus.REPAIRABLE: "Défaut réparable",
+            ConditionStatus.DEFECTIVE: "Défectueux",
+        }[self.status]
+
+
+@dataclass
+class PriceReference:
+    value: float
+    source: str
+    samples: int = 0
+
+
+@dataclass
+class Evaluation:
+    listing: Listing
+    classification: Classification
+    condition: ConditionReport | None = None
+    reference: PriceReference | None = None
+    discount: float | None = None
+    is_deal: bool = False
+    rejection: str | None = None
+    reasons: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def savings(self) -> float | None:
+        if self.reference is None:
+            return None
+        return self.reference.value - self.listing.price
