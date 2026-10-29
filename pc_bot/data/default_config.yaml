@@ -75,6 +75,24 @@ sources:
     limit: 35
     # Identifiant de catégorie Leboncoin optionnel (null = toutes catégories).
     category: null
+    # Leboncoin (DataDome) bloque vite : interrogé une tournée sur 3 (~15-20 min),
+    # avec moins de recherches, plus lentement, et des pauses plus longues si blocage.
+    every_n_cycles: 3
+    http:
+      min_delay: 8
+      max_delay: 20
+      block_cooldown_minutes: 30
+      max_cooldown_minutes: 360
+    searches:
+      - {query: "rtx", max_price: 700}
+      - {query: "radeon rx", max_price: 700}
+      - {query: "ryzen", max_price: 900}
+      - {query: "intel core", max_price: 400}
+      - {query: "carte mère", max_price: 900}
+      - {query: "ddr4", max_price: 250}
+      - {query: "ddr5", max_price: 900}
+      - {query: "alimentation", max_price: 150}
+      - {query: "kit am4", max_price: 900}
 
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
 # pour reconnaître le composant : une recherche large suffit.

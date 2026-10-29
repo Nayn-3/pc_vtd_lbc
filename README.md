@@ -314,6 +314,9 @@ Le bot est conçu pour rester discret et se comporter comme un visiteur normal :
 
 Conseils :
 
+- Leboncoin est le plus strict : par défaut, il n'est interrogé qu'**une tournée sur 3**
+  (`sources.leboncoin.every_n_cycles`), avec ses propres recherches, plus réduites
+  (`sources.leboncoin.searches`), et des délais plus longs (`sources.leboncoin.http`) ;
 - ne descends pas `interval_seconds` sous 180 s et n'ajoute pas trop de recherches.
   Environ 15 recherches toutes les 5 minutes, c'est raisonnable ;
 - sur un **VPS**, les adresses IP de datacenter sont souvent bloquées par Leboncoin :
