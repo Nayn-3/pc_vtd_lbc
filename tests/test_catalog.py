@@ -1,0 +1,158 @@
+import pytest
+
+from pc_bot.catalog import ComponentCatalog
+from pc_bot.models import Category
+from pc_bot.text import find_affirmed, normalize
+
+
+@pytest.fixture(scope="module")
+def catalog():
+    return ComponentCatalog.load()
+
+
+def keys(classification):
+    return [c.key for c in classification.components]
+
+
+def test_normalize_removes_accents_and_punctuation():
+    assert normalize("Carte Mère B550-M (Très bon état) !") == "carte mere b550 m tres bon etat"
+
+
+def test_find_affirmed_ignores_negations():
+    import re
+
+    pattern = re.compile(r"\bartefacts?\b")
+    assert find_affirmed(pattern, "aucun artefact en jeu") is None
+    assert find_affirmed(pattern, "quelques artefacts en jeu") is not None
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("MSI GeForce RTX 3070 Ti Gaming X Trio 8Go", "gpu:rtx 3070 ti"),
+        ("RTX3060 12go", "gpu:rtx 3060"),
+        ("Asus Dual RTX 4070 Ti Super OC", "gpu:rtx 4070 ti super"),
+        ("Sapphire Pulse RX 6700XT 12go", "gpu:rx 6700 xt"),
+        ("Radeon RX 7900 XTX Nitro+", "gpu:rx 7900 xtx"),
+        ("Gigabyte carte graphique 4070 super", "gpu:rtx 4070 super"),
+        ("Intel Arc B580 Limited Edition", "gpu:arc b580"),
+    ],
+)
+def test_gpu_detection(catalog, title, expected):
+    result = catalog.classify(title)
+    assert result.category is Category.GPU
+    assert keys(result) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected", "platform"),
+    [
+        ("AMD Ryzen 7 5800X3D", "cpu:ryzen 7 5800x3d", "AM4"),
+        ("Ryzen 5600x", "cpu:ryzen 5 5600x", "AM4"),
+        ("r5 7500f tray", "cpu:ryzen 5 7500f", "AM5"),
+        ("9800X3D neuf", "cpu:ryzen 7 9800x3d", "AM5"),
+        ("Processeur Intel Core i5-12400F", "cpu:i5 12400f", "LGA1700"),
+        ("Intel 13600K", "cpu:i5 13600k", "LGA1700"),
+        ("Intel Core Ultra 7 265K", "cpu:ultra 7 265k", "LGA1851"),
+    ],
+)
+def test_cpu_detection(catalog, title, expected, platform):
+    result = catalog.classify(title)
+    assert keys(result) == [expected]
+    assert result.components[0].platform == platform
+
+
+def test_old_or_laptop_cpus_are_ignored(catalog):
+    assert catalog.classify("Intel Core i7 4790K").category is None
+    assert catalog.classify("Ryzen 7 7735HS").category is None
+
+
+def test_intel_raptor_lake_warning(catalog):
+    notes = catalog.classify("Intel i9 14900K").components[0].notes
+    assert any("microcode" in note for note in notes)
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Carte mère MSI MAG B550M Mortar", "motherboard:b550"),
+        ("ASUS ROG Strix X670E-E Gaming", "motherboard:x670e"),
+        ("Gigabyte B650 Aorus Elite AX", "motherboard:b650"),
+        ("MSI PRO Z790-P DDR5", "motherboard:z790"),
+    ],
+)
+def test_motherboard_detection(catalog, title, expected):
+    assert keys(catalog.classify(title)) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Corsair Vengeance DDR5 32Go (2x16go) 6000MHz", "ram:ddr5-32"),
+        ("G.Skill Ripjaws DDR4 16 Go 3200", "ram:ddr4-16"),
+        ("Lot de 2 barrettes 8Go DDR4", "ram:ddr4-16"),
+    ],
+)
+def test_ram_detection(catalog, title, expected):
+    assert keys(catalog.classify(title)) == [expected]
+
+
+def test_small_or_laptop_ram_is_ignored(catalog):
+    assert catalog.classify("Barrette DDR4 8Go").category is None
+    assert catalog.classify("Crucial 16go DDR4 SO-DIMM").category is None
+
+
+def test_ssd_and_psu_detection(catalog):
+    assert keys(catalog.classify("Samsung 980 Pro SSD NVMe 1To")) == ["ssd:nvme-1000"]
+    assert keys(catalog.classify("SSD Crucial MX500 SATA 1to")) == ["ssd:sata-1000"]
+    assert keys(catalog.classify("Alimentation Corsair RM850x 80+ Gold")) == ["psu:850-gold"]
+    assert keys(catalog.classify("Alim be quiet 650W bronze")) == ["psu:650-bronze"]
+    assert catalog.classify("Alimentation 450W").category is None
+
+
+def test_kit_detection(catalog):
+    result = catalog.classify("Kit Ryzen 5 5600 + B550 + 16Go DDR4 3200")
+    assert result.category is Category.KIT
+    assert keys(result) == ["cpu:ryzen 5 5600", "motherboard:b550", "ram:ddr4-16"]
+    combo = catalog.classify("Bundle i5 12600K et Z690")
+    assert combo.category is Category.KIT
+
+
+def test_cited_compatibility_is_not_a_kit(catalog):
+    result = catalog.classify("Ryzen 5 5600X compatible B450 B550")
+    assert result.category is Category.CPU
+
+
+def test_secondary_component_mention_keeps_primary(catalog):
+    result = catalog.classify("RTX 3080 FE + alimentation 750w")
+    assert result.category is Category.GPU
+    assert keys(result) == ["gpu:rtx 3080"]
+
+
+@pytest.mark.parametrize(
+    ("title", "reason"),
+    [
+        ("Recherche RTX 3080", "recherche"),
+        ("Backplate RTX 3080", "accessoire"),
+        ("Boîte vide RTX 4090", "accessoire"),
+        ("PC gamer Ryzen 5 RTX 3060", "PC complet"),
+        ("PC portable RTX 4060", "portable"),
+        ("RTX 3060 ou RTX 3070", "plusieurs"),
+        ("Lot de 2 RTX 3060", "lot"),
+        ("Clavier mécanique", "aucun"),
+    ],
+)
+def test_rejections(catalog, title, reason):
+    result = catalog.classify(title)
+    assert result.category is None
+    assert reason in result.rejection
+
+
+def test_full_pcs_can_be_enabled(catalog):
+    result = catalog.classify("PC gamer RTX 3060", include_full_pcs=True)
+    assert result.category is Category.GPU
+
+
+def test_overrides_replace_reference_price():
+    catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
+    assert catalog.classify("RTX 3070").components[0].ref_price == 199
