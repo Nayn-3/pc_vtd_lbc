@@ -138,6 +138,14 @@ def cmd_prices(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diagnose(settings: Settings, args: argparse.Namespace) -> int:
+    from .diagnose import run_diagnostic
+
+    print("Test de l'accès à Vinted et Leboncoin (environ 1 minute)...\n")
+    run_diagnostic(settings.http.get("proxy"))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pc_bot", description=__doc__)
     parser.add_argument("-c", "--config", help="chemin du fichier YAML (config/config.yaml)")
@@ -151,11 +159,12 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("price", type=float)
     analyze.add_argument("-d", "--description")
     sub.add_parser("prices", help="affiche l'historique des prix observés")
+    sub.add_parser("diagnose", help="teste l'accès à Vinted et Leboncoin")
     args = parser.parse_args(argv)
     args.command = args.command or "run"
 
     settings = load_settings(args.config)
     setup_logging(settings, args.verbose)
     commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
-                "analyze": cmd_analyze, "prices": cmd_prices}
+                "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose}
     return commands[args.command](settings, args)

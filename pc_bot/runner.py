@@ -177,6 +177,7 @@ def build_bot(settings: Settings) -> Bot:
     sources = []
     for name, config in settings.sources.items():
         if config.get("enabled", True) and name in SOURCE_TYPES:
-            client = PoliteClient(name, **settings.http)
+            # Une source peut surcharger les réglages HTTP (ex. sources.leboncoin.http.impersonate).
+            client = PoliteClient(name, **{**settings.http, **config.get("http", {})})
             sources.append(SOURCE_TYPES[name](client, config))
     return Bot(settings, sources, analyzer, storage, DiscordNotifier(settings.webhooks))
