@@ -51,7 +51,7 @@ class DiscordBot:
     # -- Cycle de vie -------------------------------------------------------------------
 
     def start(self, timeout: float = 60) -> bool:
-        """Démarre le bot dans un thread ; renvoie True une fois connecté à Discord."""
+        """Démarre le bot dans un thread ; renvoie True s'il est connecté dans ``timeout``."""
         thread = threading.Thread(target=self._run, name="discord-bot", daemon=True)
         thread.start()
         waited = 0.0
