@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 from .analyzer import Analyzer, euros
 from .catalog import ComponentCatalog
-from .config import Settings
+from .config import Search, Settings, parse_searches
 from .http import BlockedError, HTTPStatusError, PoliteClient
 from .models import Evaluation, Listing
 from .notifier import DiscordNotifier
@@ -60,6 +60,7 @@ class Bot:
         self.sleep = sleep
         self.now = now
         self._blocked: set[str] = set()
+        self._cycle = 0
 
     # -- Traitement d'une annonce -------------------------------------------------------
 
@@ -112,11 +113,20 @@ class Bot:
 
     # -- Tournées -----------------------------------------------------------------------
 
+    def searches_for(self, source: Source) -> list[Search]:
+        """Recherches propres à la source si elle en définit, sinon la liste générale."""
+        own = source.config.get("searches")
+        return parse_searches(own) if own else self.settings.searches
+
     def run_cycle(self) -> CycleStats:
         stats = CycleStats()
-        sources = random.sample(self.sources, len(self.sources))
-        for source in sources:
-            searches = random.sample(self.settings.searches, len(self.settings.searches))
+        cycle, self._cycle = self._cycle, self._cycle + 1
+        # Une source sensible (Leboncoin) n'est interrogée qu'une tournée sur N.
+        sources = [source for source in self.sources
+                   if cycle % max(1, source.config.get("every_n_cycles", 1)) == 0]
+        for source in random.sample(sources, len(sources)):
+            source_searches = self.searches_for(source)
+            searches = random.sample(source_searches, len(source_searches))
             failures = 0
             for search in searches:
                 try:

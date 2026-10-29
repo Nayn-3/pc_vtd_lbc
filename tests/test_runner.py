@@ -10,6 +10,7 @@ from pc_bot.runner import Bot
 
 class FakeSource:
     name = "vinted"
+    config: dict = {}
 
     def __init__(self, batches, description="Fonctionne parfaitement"):
         self.batches = batches
@@ -144,6 +145,18 @@ def test_repeated_http_errors_skip_the_source(make_bot, settings):
     source = FakeSource([HTTPStatusError(404, "https://x")] * 10)
     bot, _ = make_bot(source)
     assert bot.run_cycle().errors == 3
+
+
+def test_slow_source_runs_every_n_cycles(make_bot):
+    source = FakeSource([[], [], [], []])
+    source.config = {"every_n_cycles": 3, "searches": [{"query": "b550"}, "ddr4"]}
+    calls = []
+    original = source.search
+    source.search = lambda search: calls.append(search.query) or original(search)
+    bot, _ = make_bot(source)
+    for _ in range(4):
+        bot.run_cycle()
+    assert sorted(calls) == ["b550", "b550", "ddr4", "ddr4"]  # tournées 1 et 4
 
 
 @pytest.mark.parametrize(("hour", "asleep"), [(1, False), (2, True), (6, True), (7, False)])
