@@ -34,11 +34,6 @@ class Settings:
     def max_price(self, category: Category) -> float | None:
         return self.pricing.get("max_price", {}).get(category.value)
 
-    def webhook_for(self, category: Category | None) -> str | None:
-        if category is not None and self.webhooks.get(category.value):
-            return self.webhooks[category.value]
-        return self.webhooks.get("default")
-
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """Fusionne récursivement ``override`` dans une copie de ``base``."""
