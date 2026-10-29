@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .analyzer import euros
+from .analyzer import Analyzer, euros
 from .catalog import ComponentCatalog
 from .config import Search
-from .models import Category
+from .models import Category, Evaluation, Listing
 from .pricing import PriceEngine
 
 # Propriétaire des souhaits déclarés dans config/config.yaml (alertes par webhook).
@@ -121,6 +121,22 @@ def watch_searches(watches: list[Watch]) -> list[Search]:
             query = current.query if current else watch.query
             by_model[watch.model_key] = Search(query, watch.max_price, priority=True)
     return list(by_model.values())
+
+
+def build_test_alert(analyzer: Analyzer, watch: Watch | None,
+                     default_model: str = "rtx 5070 ti") -> Evaluation:
+    """Fausse alerte « [TEST] » pour vérifier la réception des messages privés."""
+    query = watch.query if watch else default_model
+    component = analyzer.catalog.classify(query).components[0]
+    max_price = watch.max_price if watch else component.ref_price
+    # Prix crédible (ni arnaque ni hors budget) pour que la fiche soit complète.
+    price = round(max(min(max_price, component.ref_price) * 0.95, component.ref_price * 0.5))
+    listing = Listing("vinted", "test", f"[TEST] {component.label}", price,
+                      "https://www.vinted.fr", "Annonce de test : testé et fonctionnel, facture "
+                      "disponible.", published_at=datetime.now(UTC))
+    alert = analyzer.for_watch(analyzer.evaluate(listing), max_price)
+    alert.warnings.insert(0, "Ceci est un message de test : cette annonce n'existe pas.")
+    return alert
 
 
 class WatchService:

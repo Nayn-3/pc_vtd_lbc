@@ -260,6 +260,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/souhait ajouter modele:rtx 5070 ti prix_max:750` | alerte en message privé pour toute annonce fonctionnelle sous ce prix |
 | `/souhait liste` | voir sa liste |
 | `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
+| `/souhait test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |
 | `/prix modele:rtx 3070` | prix de référence et prix observés |
 | `/statut` | dernière tournée, sources en pause, nombre de souhaits |
 

@@ -66,3 +66,16 @@ def test_notification_dedup(service):
     assert store.last_notified_price("vinted:1", "42") is None
     store.mark_notified("vinted:1", "42", 200)
     assert store.last_notified_price("vinted:1", "42") == 200
+
+
+@pytest.mark.parametrize("max_price", [750, 20])
+def test_build_test_alert(storage, pricing_config, max_price):
+    from pc_bot.analyzer import Analyzer
+    from pc_bot.watches import build_test_alert
+
+    analyzer = Analyzer(ComponentCatalog.load(), PriceEngine(storage), pricing_config)
+    watch = Watch("42", "alice", "rtx 5070 ti", "gpu:rtx 5070 ti", max_price)
+    alert = build_test_alert(analyzer, watch)
+    assert alert.watch and alert.listing.title == "[TEST] RTX 5070 Ti"
+    assert "message de test" in alert.warnings[0]
+    assert build_test_alert(analyzer, None).listing.title.startswith("[TEST]")
