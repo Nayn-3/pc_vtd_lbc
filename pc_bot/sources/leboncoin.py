@@ -1,0 +1,147 @@
+"""Connecteur Leboncoin (API de recherche du site, ou page de résultats en secours)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from datetime import datetime
+from typing import Any
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+from ..config import Search
+from ..models import Listing
+from .base import Source, to_float
+
+log = logging.getLogger(__name__)
+
+SITE = "https://www.leboncoin.fr"
+API_URL = "https://api.leboncoin.fr/finder/search"
+# Clé publique utilisée par le site web lui-même.
+API_KEY = "ba0c2dad52b3ec"
+PARIS = ZoneInfo("Europe/Paris")
+SESSION_MAX_AGE = 45 * 60
+NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+
+
+class LeboncoinSource(Source):
+    name = "leboncoin"
+
+    def __init__(self, client, config: dict[str, Any]):
+        super().__init__(client, config)
+        self._session_started: float | None = None
+
+    def _ensure_session(self) -> None:
+        """Visite la page d'accueil pour obtenir les cookies anti-bot, comme un navigateur."""
+        if (self._session_started is None
+                or time.monotonic() - self._session_started > SESSION_MAX_AGE):
+            self.client.get(f"{SITE}/", headers={"Accept": "text/html"})
+            self._session_started = time.monotonic()
+
+    def search(self, search: Search) -> list[Listing]:
+        self._ensure_session()
+        if self.config.get("mode", "api") == "html":
+            ads = self._search_html(search)
+        else:
+            ads = self._search_api(search)
+        return [listing for ad in ads if (listing := parse_ad(ad))]
+
+    def build_payload(self, search: Search) -> dict[str, Any]:
+        price_range: dict[str, int] = {"min": 5}
+        if search.max_price:
+            price_range["max"] = int(search.max_price)
+        keywords: dict[str, str] = {"text": search.query}
+        if self.config.get("title_only", True):
+            keywords["type"] = "subject"
+        filters: dict[str, Any] = {
+            "enums": {"ad_type": ["offer"]},
+            "keywords": keywords,
+            "ranges": {"price": price_range},
+        }
+        if self.config.get("shippable_only", True):
+            filters["location"] = {"shippable": True}
+        if self.config.get("category"):
+            filters["category"] = {"id": str(self.config["category"])}
+        return {
+            "filters": filters,
+            "limit": self.config.get("limit", 35),
+            "limit_alu": 0,
+            "offset": 0,
+            "sort_by": "time",
+            "sort_order": "desc",
+            "owner_type": "all",
+        }
+
+    def _search_api(self, search: Search) -> list[dict[str, Any]]:
+        headers = {
+            "Accept": "*/*",
+            "Content-Type": "application/json",
+            "Origin": SITE,
+            "Referer": f"{SITE}/",
+            "api_key": API_KEY,
+        }
+        response = self.client.post(API_URL, data=json.dumps(self.build_payload(search)),
+                                    headers=headers)
+        return response.json().get("ads") or []
+
+    def build_search_url(self, search: Search) -> str:
+        params: dict[str, Any] = {"text": search.query, "sort": "time", "order": "desc"}
+        if self.config.get("shippable_only", True):
+            params["shippable"] = 1
+        if search.max_price:
+            params["price"] = f"5-{int(search.max_price)}"
+        if self.config.get("category"):
+            params["category"] = self.config["category"]
+        return f"{SITE}/recherche?{urlencode(params)}"
+
+    def _search_html(self, search: Search) -> list[dict[str, Any]]:
+        page = self.client.get(self.build_search_url(search), headers={"Accept": "text/html"})
+        return extract_ads_from_html(page.text)
+
+
+def extract_ads_from_html(page: str) -> list[dict[str, Any]]:
+    match = NEXT_DATA.search(page)
+    if not match:
+        log.warning("leboncoin : données de recherche introuvables dans la page")
+        return []
+    data = json.loads(match.group(1))
+    search_data = data.get("props", {}).get("pageProps", {}).get("searchData") or {}
+    return search_data.get("ads") or []
+
+
+def _parse_date(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=PARIS)
+    except ValueError:
+        return None
+
+
+def parse_ad(ad: dict[str, Any]) -> Listing | None:
+    price = to_float(ad.get("price"))
+    if price is None and ad.get("price_cents"):
+        price = ad["price_cents"] / 100
+    ad_id = ad.get("list_id")
+    if price is None or not ad_id or not ad.get("subject"):
+        return None
+    images = ad.get("images") or {}
+    image = (images.get("urls_large") or images.get("urls") or [images.get("thumb_url")])[0]
+    location = ad.get("location") or {}
+    city = " ".join(filter(None, [location.get("city"), location.get("zipcode")]))
+    owner = ad.get("owner") or {}
+    return Listing(
+        source="leboncoin",
+        id=str(ad_id),
+        title=ad["subject"],
+        price=price,
+        url=ad.get("url") or f"{SITE}/ad/informatique/{ad_id}",
+        description=ad.get("body") or "",
+        image_url=image,
+        location=city or None,
+        published_at=_parse_date(ad.get("first_publication_date") or ad.get("index_date")),
+        seller=owner.get("name"),
+        seller_is_pro=owner.get("type") == "pro",
+    )
