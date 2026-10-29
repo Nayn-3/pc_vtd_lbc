@@ -87,6 +87,8 @@ class LeboncoinSource(Source):
 
     def build_search_url(self, search: Search) -> str:
         params: dict[str, Any] = {"text": search.query, "sort": "time", "order": "desc"}
+        if self.config.get("title_only", True):
+            params["search_in"] = "subject"
         if self.config.get("shippable_only", True):
             params["shippable"] = 1
         if search.max_price:
