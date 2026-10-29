@@ -1,5 +1,5 @@
 {
-  "total": 2,
+  "total": 3,
   "ads": [
     {
       "list_id": 2876543210,
@@ -9,14 +9,36 @@
       "body": "Kit testé et fonctionnel, facture disponible. Envoi possible.",
       "category_id": "15",
       "url": "https://www.leboncoin.fr/ad/informatique/2876543210",
-      "price": [140],
+      "price": [
+        140
+      ],
       "price_cents": 14000,
       "images": {
         "thumb_url": "https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/thumb.jpg",
-        "urls_large": ["https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/large.jpg"]
+        "urls_large": [
+          "https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/large.jpg"
+        ]
       },
-      "location": {"city": "Lyon", "zipcode": "69003"},
-      "owner": {"type": "private", "name": "Jean"}
+      "location": {
+        "city": "Lyon",
+        "zipcode": "69003"
+      },
+      "owner": {
+        "type": "private",
+        "name": "Jean"
+      },
+      "attributes": [
+        {
+          "key": "shippable",
+          "value": "true",
+          "value_label": "true"
+        },
+        {
+          "key": "condition",
+          "value": "tresbonetat",
+          "value_label": "Très bon état"
+        }
+      ]
     },
     {
       "list_id": 2876543211,
@@ -24,7 +46,28 @@
       "subject": "RTX 3060 Ti",
       "price_cents": 18500,
       "images": {},
-      "owner": {"type": "pro", "name": "Boutique"}
+      "owner": {
+        "type": "pro",
+        "name": "Boutique"
+      }
+    },
+    {
+      "list_id": 3297661737,
+      "first_publication_date": "2026-10-29 15:31:20",
+      "subject": "RTX 3080 Ti Aorus Master 12GB",
+      "price": [
+        250
+      ],
+      "attributes": [
+        {
+          "key": "shipping_type",
+          "value": "face_to_face"
+        },
+        {
+          "key": "shippable",
+          "value": "false"
+        }
+      ]
     }
   ]
 }
