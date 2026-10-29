@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+dist/
+build/
+
+# Secrets et données locales
+.env
+config/config.yaml
+data/
+logs/
+*.sqlite
+*.sqlite3
