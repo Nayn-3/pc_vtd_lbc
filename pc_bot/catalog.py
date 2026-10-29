@@ -16,6 +16,7 @@ from .text import normalize, preceding_words
 CONTEXT_WORDS = {"compatible", "compatibles", "compat", "pour"}
 
 WANTED = re.compile(r"\b(recherche|cherche|achete|rachete|echange contre)\b")
+EXCHANGE = re.compile(r"^(?:echange|troc)\b|\b(?:a echanger|echange uniquement|troc uniquement)\b")
 ACCESSORY = re.compile(
     r"\b(backplate|waterblock|water block|bracket|support gpu|support carte|riser"
     r"|rallonge|boite vide|boite seule|boite uniquement|juste la boite|carton vide|emballage"
@@ -277,6 +278,8 @@ class ComponentCatalog:
         text = normalize(title)
         if WANTED.search(text):
             return Classification(None, rejection="annonce de recherche, pas de vente")
+        if EXCHANGE.search(text):
+            return Classification(None, rejection="échange, pas de vente")
         if ACCESSORY.search(text):
             return Classification(None, rejection="accessoire ou emballage seul")
         if LAPTOP.search(text):

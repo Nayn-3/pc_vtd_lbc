@@ -60,3 +60,10 @@ def test_record_skips_kits_and_repairables(analyzer, storage):
     analyzer.record(analyzer.evaluate(listing("Ryzen 5 5600", 70, uid="ok")))
     rows = storage.conn.execute("SELECT uid FROM price_observations").fetchall()
     assert rows == [("vinted:ok",)]
+
+
+def test_exchange_in_description_is_rejected(analyzer):
+    description = "J'échange ma carte graphique RTX 3070 contre un PC portable."
+    assert "échange" in analyzer.evaluate(listing("RTX 3070", 150, description)).rejection
+    ok = "Échange possible avec facture, envoi rapide."
+    assert analyzer.evaluate(listing("RTX 3070", 150, ok, uid="2")).is_deal
