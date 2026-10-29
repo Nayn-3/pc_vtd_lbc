@@ -1,4 +1,4 @@
-"""Connecteur Vinted (API JSON utilisée par le site web)."""
+"""Connecteur Vinted : page catalogue du site (par défaut) ou ancienne API JSON."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from ..config import Search
 from ..http import HTTPStatusError
 from ..models import Listing
 from .base import Source, to_float
+from .embedded import collect, flight_text, json_objects_at, json_values_at
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,32 @@ class VintedSource(Source):
         return response.json()
 
     def search(self, search: Search) -> list[Listing]:
+        if self.config.get("mode", "html") == "api":
+            items = self._search_api(search)
+        else:
+            items = self._search_html(search)
+        listings = []
+        for item in items:
+            listing = parse_item(item, self.base_url)
+            if listing:
+                listings.append(listing)
+        return listings
+
+    def _search_html(self, search: Search) -> list[dict[str, Any]]:
+        """Lit les annonces intégrées dans la page catalogue, comme un visiteur."""
+        self._ensure_session()
+        params: dict[str, Any] = {"search_text": search.query, "order": "newest_first"}
+        if search.max_price:
+            params["price_to"] = int(search.max_price)
+        page = self.client.get(f"{self.base_url}/catalog?{urlencode(params)}",
+                               headers={"Accept": "text/html", "Referer": f"{self.base_url}/"})
+        items = extract_catalog_items(page.text)
+        if not items:
+            log.warning("vinted : aucune annonce trouvée dans la page pour « %s » "
+                        "(format du site modifié ?)", search.query)
+        return items
+
+    def _search_api(self, search: Search) -> list[dict[str, Any]]:
         params: dict[str, Any] = {
             "page": 1,
             "per_page": self.config.get("per_page", 48),
@@ -66,13 +93,7 @@ class VintedSource(Source):
             params["price_to"] = int(search.max_price)
         # Les en-têtes HTTP doivent rester en ASCII : la requête est encodée ("carte mère").
         referer = f"{self.base_url}/catalog?{urlencode({'search_text': search.query})}"
-        data = self._api_get("/api/v2/catalog/items", params, referer)
-        listings = []
-        for item in data.get("items", []):
-            listing = parse_item(item, self.base_url)
-            if listing:
-                listings.append(listing)
-        return listings
+        return self._api_get("/api/v2/catalog/items", params, referer).get("items", [])
 
     def enrich(self, listing: Listing) -> None:
         if not self.config.get("fetch_descriptions", True) or listing.description_checked:
@@ -92,7 +113,7 @@ def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") ->
     price = to_float(item.get("price"))
     if price is None or not item.get("id") or not item.get("title"):
         return None
-    photo = item.get("photo") or {}
+    photo = item.get("photo") or (item.get("photos") or [None])[0] or {}
     timestamp = (photo.get("high_resolution") or {}).get("timestamp")
     user = item.get("user") or {}
     return Listing(
@@ -100,7 +121,7 @@ def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") ->
         id=str(item["id"]),
         title=item["title"],
         price=price,
-        url=item.get("url") or f"{base_url}/items/{item['id']}",
+        url=_item_url(item, base_url),
         description=item.get("description") or "",
         image_url=photo.get("full_size_url") or photo.get("url"),
         published_at=datetime.fromtimestamp(timestamp, UTC) if timestamp else None,
@@ -110,6 +131,24 @@ def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") ->
         seller_is_pro=bool(user.get("business") or item.get("is_business")),
         description_checked=bool(item.get("description")),
     )
+
+
+def _item_url(item: dict[str, Any], base_url: str) -> str:
+    url = item.get("url") or item.get("path") or f"/items/{item['id']}"
+    return url if url.startswith("http") else f"{base_url}{url}"
+
+
+def _is_item(value: dict[str, Any]) -> bool:
+    return "id" in value and isinstance(value.get("title"), str) and "price" in value
+
+
+def extract_catalog_items(page: str) -> list[dict[str, Any]]:
+    """Annonces présentes dans le flux de données Next.js de la page catalogue."""
+    text = flight_text(page) or page
+    found = collect(json_values_at(text, r'"items"\s*:\s*(?=\[)'), _is_item, "id")
+    if not found:
+        found = collect(json_objects_at(text, r'\{"id"\s*:\s*\d+'), _is_item, "id")
+    return list(found.values())
 
 
 def extract_description(page: str) -> str | None:
