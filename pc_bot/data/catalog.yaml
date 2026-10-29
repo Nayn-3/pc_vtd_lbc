@@ -259,6 +259,15 @@ ssd:
     sata: 70
   min_capacity_gb: 480
   max_capacity_gb: 8000
+  # Faux SSD à capacité truquée : sans marque reconnue, un SSD d'au moins cette capacité
+  # est rejeté, et les noms de modèles inventés (imitations de Samsung) aussi.
+  fake_risk_min_gb: 2000
+  fake_models: [980 evo, 980evo, 990 evo pro, 970 evo pro, 990 pro max]
+  brands: [samsung, western digital, wd, sandisk, crucial, micron, kingston, sk hynix, hynix,
+           solidigm, intel, seagate, firecuda, lexar, corsair, sabrent, teamgroup, team group,
+           adata, xpg, kioxia, toshiba, pny, gigabyte, aorus, msi, transcend, verbatim,
+           nextorage, patriot, silicon power, netac, hp, lenovo, dell, acer predator, apacer,
+           fanxiang, biwin, gskill, g skill, mushkin, inland, viper, pioneer]
 
 psu:
   # Prix d'une alimentation 80+ Gold par puissance, corrigé selon la certification.
