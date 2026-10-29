@@ -1,0 +1,98 @@
+"""Chargement de la configuration (YAML) et des secrets (.env)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import load_dotenv
+
+from .models import Category
+
+DEFAULT_CONFIG_PATH = Path("config/config.yaml")
+
+
+@dataclass(frozen=True)
+class Search:
+    query: str
+    max_price: float | None = None
+
+
+@dataclass
+class Settings:
+    general: dict[str, Any]
+    pricing: dict[str, Any]
+    http: dict[str, Any]
+    sources: dict[str, dict[str, Any]]
+    searches: list[Search]
+    webhooks: dict[str, str] = field(default_factory=dict)
+
+    def max_price(self, category: Category) -> float | None:
+        return self.pricing.get("max_price", {}).get(category.value)
+
+    def webhook_for(self, category: Category | None) -> str | None:
+        if category is not None and self.webhooks.get(category.value):
+            return self.webhooks[category.value]
+        return self.webhooks.get("default")
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Fusionne récursivement ``override`` dans une copie de ``base``."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def load_default_config() -> dict[str, Any]:
+    text = resources.files("pc_bot.data").joinpath("default_config.yaml").read_text("utf-8")
+    return yaml.safe_load(text)
+
+
+def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> dict[str, str]:
+    environ = os.environ if environ is None else environ
+    names = [c.value for c in Category] + ["default"]
+    webhooks = {}
+    for name in names:
+        url = (environ.get(f"DISCORD_WEBHOOK_{name.upper()}") or "").strip()
+        if url:
+            webhooks[name] = url
+    return webhooks
+
+
+def load_settings(path: Path | str | None = None, env_file: Path | str | None = ".env") -> Settings:
+    if env_file:
+        load_dotenv(env_file)
+
+    raw = load_default_config()
+    config_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    if config_path.exists():
+        user = yaml.safe_load(config_path.read_text("utf-8")) or {}
+        raw = deep_merge(raw, user)
+    elif path:
+        raise FileNotFoundError(f"Fichier de configuration introuvable : {config_path}")
+
+    http = dict(raw["http"])
+    http["proxy"] = os.environ.get("PC_BOT_PROXY") or http.get("proxy")
+
+    searches = [
+        Search(query=s["query"], max_price=s.get("max_price"))
+        if isinstance(s, dict)
+        else Search(query=str(s))
+        for s in raw.get("searches", [])
+    ]
+    return Settings(
+        general=raw["general"],
+        pricing=raw["pricing"],
+        http=http,
+        sources=raw["sources"],
+        searches=searches,
+        webhooks=read_webhooks(),
+    )
