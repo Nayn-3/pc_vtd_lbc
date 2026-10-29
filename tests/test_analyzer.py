@@ -82,27 +82,30 @@ def test_unavailable_listing_is_rejected(analyzer):
     assert "indisponible" in analyzer.evaluate(gone).rejection
 
 
-def watch_analyzer(storage, pricing_config, max_price=750):
+def watch_analyzer(storage, pricing_config):
     from pc_bot.analyzer import Analyzer
     from pc_bot.catalog import ComponentCatalog
     from pc_bot.pricing import PriceEngine
 
     return Analyzer(ComponentCatalog.load({"gpu:rtx 5070 ti": 650}),
-                    PriceEngine(storage, min_samples=3), pricing_config,
-                    watchlist={"gpu:rtx 5070 ti": max_price})
+                    PriceEngine(storage, min_samples=3), pricing_config)
 
 
-def test_watchlist_alerts_below_personal_budget(storage, pricing_config):
+def test_watch_alert_for_personal_budget(storage, pricing_config):
     analyzer = watch_analyzer(storage, pricing_config)
     ev = analyzer.evaluate(listing("Asus TUF RTX 5070 Ti 16Go", 720, "Fonctionne parfaitement"))
-    assert ev.is_deal and ev.watch  # au-dessus du budget GPU et de la référence : alerte quand même
-    assert ev.reasons[0] == "⭐ Sur ta liste de souhaits : 720 € pour un budget de 750 €."
-    assert "au-dessus de la référence" in ev.reasons[1]
+    assert ev.watchable and not ev.is_deal  # trop cher pour la revente, mais éligible
+    alert = analyzer.for_watch(ev, 750)
+    assert alert.watch and alert.is_deal and alert.rejection is None
+    assert alert.reasons[0] == "⭐ Sur ta liste de souhaits : 720 € pour un budget de 750 €."
+    assert "au-dessus de la référence" in alert.reasons[1]
+    assert ev.reasons == []  # l'évaluation d'origine n'est pas modifiée
 
 
-def test_watchlist_keeps_safety_checks(storage, pricing_config):
+def test_unsafe_listings_are_not_watchable(storage, pricing_config):
     analyzer = watch_analyzer(storage, pricing_config)
-    assert not analyzer.evaluate(listing("RTX 5070 Ti", 760)).is_deal
-    assert not analyzer.evaluate(listing("RTX 5070 Ti HS", 300, "artefacts", uid="2")).is_deal
-    assert not analyzer.evaluate(listing("RTX 5070 Ti pins tordus", 400, uid="3")).watch
-    assert "anormalement bas" in analyzer.evaluate(listing("RTX 5070 Ti", 60, uid="4")).rejection
+    assert not analyzer.evaluate(listing("RTX 5070 Ti HS", 300, "artefacts")).watchable
+    assert not analyzer.evaluate(listing("RTX 5070 Ti pins tordus", 400, uid="3")).watchable
+    assert not analyzer.evaluate(listing("RTX 5070 Ti", 60, uid="4")).watchable
+    kit = analyzer.evaluate(listing("Kit Ryzen 5 5600 + B550 + 16Go DDR4", 130, uid="5"))
+    assert not kit.watchable
