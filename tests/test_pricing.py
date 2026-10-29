@@ -1,20 +1,10 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 from pc_bot.models import Category, Component, Listing
 from pc_bot.pricing import PriceEngine
-from pc_bot.storage import Storage
 
 GPU = Component(Category.GPU, "gpu:rtx 3070", "RTX 3070", 250)
 CPU = Component(Category.CPU, "cpu:ryzen 5 5600", "Ryzen 5 5600", 75, "AM4")
-
-
-@pytest.fixture
-def storage():
-    store = Storage(":memory:")
-    yield store
-    store.close()
 
 
 def test_catalog_reference_until_enough_samples(storage):

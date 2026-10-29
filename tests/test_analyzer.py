@@ -1,0 +1,62 @@
+from pc_bot.models import Category, Listing
+
+
+def listing(title, price, description="", uid="1", **kwargs):
+    return Listing("vinted", uid, title, price, "https://x", description, **kwargs)
+
+
+def test_good_price_is_a_deal(analyzer):
+    ev = analyzer.evaluate(listing("MSI RTX 3070 Gaming X Trio", 180, "Fonctionne parfaitement"))
+    assert ev.is_deal, ev.rejection
+    assert ev.classification.category is Category.GPU
+    assert round(ev.discount, 2) == 0.28
+    assert any("sous la référence" in r for r in ev.reasons)
+    assert "Testé et fonctionnel" in ev.reasons
+    assert any("Référence estimée" in w for w in ev.warnings)
+
+
+def test_market_price_is_not_a_deal(analyzer):
+    ev = analyzer.evaluate(listing("RTX 3070", 240))
+    assert not ev.is_deal
+    assert "insuffisante" in ev.rejection
+
+
+def test_history_changes_the_reference(analyzer):
+    for i, price in enumerate([200, 205, 210]):
+        ev = analyzer.evaluate(listing("RTX 3070", price, uid=f"h{i}"))
+        analyzer.record(ev)
+    ev = analyzer.evaluate(listing("RTX 3070", 175, uid="new"))
+    assert ev.reference.value == 205
+    assert not ev.is_deal
+
+
+def test_defective_and_over_budget_are_rejected(analyzer):
+    assert "défectueux" in analyzer.evaluate(listing("RTX 3080 HS", 50, "artefacts")).rejection
+    assert "budget" in analyzer.evaluate(listing("RTX 4090", 1000)).rejection
+
+
+def test_scam_price_is_rejected(analyzer):
+    assert "anormalement bas" in analyzer.evaluate(listing("RTX 4080", 60)).rejection
+
+
+def test_repairable_needs_bigger_discount(analyzer):
+    title = "Ryzen 7 5800X3D pins tordus"
+    assert not analyzer.evaluate(listing(title, 140)).is_deal
+    ev = analyzer.evaluate(listing(title, 100))
+    assert ev.is_deal
+    assert any("Pins tordus" in r for r in ev.reasons)
+
+
+def test_kit_is_valued_as_sum_of_parts(analyzer):
+    ev = analyzer.evaluate(listing("Kit Ryzen 5 5600 + B550 + 16Go DDR4", 130))
+    assert ev.is_deal, ev.rejection
+    assert ev.reference.value == round(75 + 70 + 2.6 * 16, 2)
+    assert any(r.startswith("Kit de 3 pièces") for r in ev.reasons)
+
+
+def test_record_skips_kits_and_repairables(analyzer, storage):
+    analyzer.record(analyzer.evaluate(listing("Kit Ryzen 5 5600 + B550", 120, uid="k")))
+    analyzer.record(analyzer.evaluate(listing("Ryzen 5 5600 pins tordus", 30, uid="r")))
+    analyzer.record(analyzer.evaluate(listing("Ryzen 5 5600", 70, uid="ok")))
+    rows = storage.conn.execute("SELECT uid FROM price_observations").fetchall()
+    assert rows == [("vinted:ok",)]
