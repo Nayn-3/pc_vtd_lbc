@@ -1,4 +1,5 @@
 # Catalogue des composants reconnus et leur valeur de référence d'occasion (en euros).
+# Calibré le 29/10/2026 sur ~1 700 annonces réelles (90 % de la médiane des prix demandés).
 #
 # Ces valeurs servent de point de départ tant que le bot n'a pas observé assez d'annonces
 # pour calculer lui-même un prix médian (voir pricing.min_samples). Elles sont volontairement
@@ -6,24 +7,29 @@
 # Un modèle absent du catalogue est ignoré (trop vieux ou hors cible).
 
 gpu:
-  # NVIDIA
-  rtx 2060: 110
-  rtx 2060 super: 130
+  # NVIDIA (GTX : uniquement les modèles encore recherchés pour les PC petit budget)
+  gtx 1660: 80
+  gtx 1660 super: 95
+  gtx 1660 ti: 95
+  gtx 1080: 110
+  gtx 1080 ti: 150
+  rtx 2060: 125
+  rtx 2060 super: 165
   rtx 2070: 140
-  rtx 2070 super: 165
+  rtx 2070 super: 190
   rtx 2080: 185
   rtx 2080 super: 205
   rtx 2080 ti: 260
   rtx 3050: 130
-  rtx 3060: 180
-  rtx 3060 ti: 210
-  rtx 3070: 250
-  rtx 3070 ti: 270
-  rtx 3080: 330
+  rtx 3060: 230
+  rtx 3060 ti: 245
+  rtx 3070: 305
+  rtx 3070 ti: 315
+  rtx 3080: 420
   rtx 3080 ti: 400
   rtx 3090: 550
   rtx 3090 ti: 650
-  rtx 4060: 230
+  rtx 4060: 290
   rtx 4060 ti: 290
   rtx 4070: 400
   rtx 4070 super: 470
@@ -33,39 +39,42 @@ gpu:
   rtx 4080 super: 750
   rtx 4090: 1500
   rtx 5050: 200
-  rtx 5060: 260
+  rtx 5060: 300
   rtx 5060 ti: 330
   rtx 5070: 450
   rtx 5070 ti: 650
   rtx 5080: 900
   rtx 5090: 2000
   # AMD
-  rx 5600 xt: 110
+  rx 5600 xt: 125
+  rx 6400: 70
+  rx 6500 xt: 85
   rx 5700: 120
-  rx 5700 xt: 140
-  rx 6600: 150
-  rx 6600 xt: 170
-  rx 6650 xt: 180
+  rx 5700 xt: 145
+  rx 6600: 195
+  rx 6600 xt: 190
+  rx 6650 xt: 230
   rx 6700: 200
-  rx 6700 xt: 230
-  rx 6750 xt: 250
-  rx 6800: 300
-  rx 6800 xt: 350
-  rx 6900 xt: 400
+  rx 6700 xt: 250
+  rx 6750 xt: 285
+  rx 6800: 360
+  rx 6800 xt: 380
+  rx 6900 xt: 455
   rx 6950 xt: 430
-  rx 7600: 200
+  rx 7600: 235
   rx 7600 xt: 240
   rx 7700 xt: 300
   rx 7800 xt: 380
   rx 7900 gre: 450
   rx 7900 xt: 550
   rx 7900 xtx: 700
-  rx 9060 xt: 280
+  rx 9060 xt: 330
   rx 9070: 450
   rx 9070 xt: 550
   # Intel
-  arc a750: 130
-  arc a770: 180
+  arc a380: 105
+  arc a750: 175
+  arc a770: 230
   arc b570: 180
   arc b580: 220
 
@@ -73,14 +82,21 @@ cpu:
   # AMD Ryzen (la plateforme est déduite du numéro : 3000/5000 = AM4, 7000+ = AM5)
   ryzen 5 3600: 45
   ryzen 5 3600x: 50
+  ryzen 5 3600xt: 55
   ryzen 7 3700x: 70
   ryzen 7 3800x: 75
   ryzen 9 3900x: 110
+  ryzen 9 3900xt: 120
   ryzen 9 3950x: 160
+  ryzen 5 4500: 45
   ryzen 5 5500: 55
   ryzen 5 5600: 75
   ryzen 5 5600x: 80
   ryzen 5 5600g: 80
+  ryzen 5 5600gt: 85
+  ryzen 5 5600xt: 90
+  ryzen 5 5500gt: 70
+  ryzen 5 5500x3d: 130
   ryzen 5 5600x3d: 160
   ryzen 7 5700: 90
   ryzen 7 5700g: 100
@@ -88,21 +104,26 @@ cpu:
   ryzen 7 5700x3d: 150
   ryzen 7 5800x: 115
   ryzen 7 5800x3d: 200
+  ryzen 7 5800xt: 130
+  ryzen 9 5900xt: 200
   ryzen 9 5900x: 160
   ryzen 9 5950x: 230
   ryzen 5 7500f: 110
   ryzen 5 7600: 130
-  ryzen 5 7600x: 135
+  ryzen 5 7600x: 120
   ryzen 7 7700: 180
   ryzen 7 7700x: 185
+  ryzen 5 7600x3d: 260
   ryzen 7 7800x3d: 300
   ryzen 9 7900: 230
   ryzen 9 7900x: 240
   ryzen 9 7900x3d: 280
   ryzen 9 7950x: 330
   ryzen 9 7950x3d: 400
+  ryzen 5 8400f: 95
   ryzen 5 8500g: 100
   ryzen 5 8600g: 140
+  ryzen 7 8700f: 160
   ryzen 7 8700g: 190
   ryzen 5 9600: 170
   ryzen 5 9600x: 180
@@ -116,41 +137,77 @@ cpu:
   i3 10100f: 35
   i5 10400: 60
   i5 10400f: 55
+  i5 10500: 55
+  i5 10600: 65
   i5 10600k: 75
+  i5 10600kf: 70
   i7 10700: 95
+  i7 10700f: 90
   i7 10700k: 105
-  i9 10900k: 150
+  i7 10700kf: 100
+  i9 10850k: 170
+  i9 10900: 140
+  i9 10900f: 135
+  i9 10900k: 215
+  i9 10900kf: 145
+  i9 10910: 140
   i5 11400: 70
   i5 11400f: 65
   i5 11600k: 85
+  i5 11600kf: 80
+  i7 11700: 105
+  i7 11700f: 100
   i7 11700k: 115
+  i7 11700kf: 110
+  i9 11900: 130
   i9 11900k: 140
+  i9 11900kf: 135
   i3 12100f: 60
   i5 12400: 95
   i5 12400f: 85
   i5 12600k: 120
   i5 12600kf: 115
   i7 12700: 150
+  i7 12700f: 145
   i7 12700k: 165
   i7 12700kf: 160
-  i9 12900k: 220
-  i9 12900kf: 210
+  i9 12900k: 280
+  i9 12900kf: 225
+  i9 12900: 205
+  i9 12900f: 200
+  i9 12900ks: 240
+  i3 13100f: 70
   i5 13400: 120
   i5 13400f: 110
+  i5 13500: 140
+  i5 13600: 150
   i5 13600k: 170
   i5 13600kf: 165
+  i7 13700: 220
+  i7 13700f: 210
   i7 13700k: 230
   i7 13700kf: 225
   i9 13900k: 300
   i9 13900kf: 290
+  i9 13900: 285
+  i9 13900f: 280
+  i9 13900ks: 320
+  i3 14100f: 75
   i5 14400: 130
   i5 14400f: 120
+  i5 14500: 150
+  i5 14600: 170
   i5 14600k: 190
   i5 14600kf: 185
+  i7 14700: 250
+  i7 14700f: 240
   i7 14700k: 260
   i7 14700kf: 255
-  i9 14900k: 330
-  i9 14900kf: 320
+  i9 14900k: 315
+  i9 14900kf: 340
+  i9 14900: 310
+  i9 14900f: 300
+  i9 14900ks: 360
   # Intel Core Ultra (LGA1851)
   ultra 5 245k: 180
   ultra 5 245kf: 175
@@ -160,10 +217,10 @@ cpu:
 
 motherboard:
   # chipset: [prix, plateforme, mémoire]
-  a520: [45, AM4, DDR4]
+  a520: [50, AM4, DDR4]
   b450: [45, AM4, DDR4]
   x470: [55, AM4, DDR4]
-  b550: [70, AM4, DDR4]
+  b550: [85, AM4, DDR4]
   x570: [90, AM4, DDR4]
   a620: [70, AM5, DDR5]
   b650: [100, AM5, DDR5]
@@ -183,23 +240,23 @@ motherboard:
   h670: [80, LGA1700, DDR4/DDR5]
   z690: [110, LGA1700, DDR4/DDR5]
   b760: [85, LGA1700, DDR4/DDR5]
-  z790: [130, LGA1700, DDR4/DDR5]
+  z790: [180, LGA1700, DDR4/DDR5]
   b860: [110, LGA1851, DDR5]
   z890: [180, LGA1851, DDR5]
 
 ram:
   # Prix au Go, capacité minimale retenue.
   price_per_gb:
-    ddr4: 2.6
-    ddr5: 4.5
+    ddr4: 4.5
+    ddr5: 8.5
   min_capacity_gb: 16
   max_capacity_gb: 128
 
 ssd:
   # Prix au To (NVMe vs SATA), capacité minimale retenue.
   price_per_tb:
-    nvme: 60
-    sata: 48
+    nvme: 85
+    sata: 70
   min_capacity_gb: 480
   max_capacity_gb: 8000
 
@@ -218,5 +275,12 @@ psu:
     gold: 1.0
     silver: 0.85
     bronze: 0.75
-    unknown: 0.7
+    white: 0.6
+    unknown: 0.55
+  # Une alimentation sans marque reconnue vaut nettement moins à la revente.
+  unknown_brand_multiplier: 0.6
+  brands: [corsair, seasonic, be quiet, bequiet, evga, cooler master, coolermaster, nzxt,
+           fractal, super flower, superflower, thermaltake, xpg, phanteks, lian li, antec,
+           fsp, enermax, silverstone, deepcool, asus, rog, msi, gigabyte, aorus, montech,
+           chieftec, sharkoon]
   min_watts: 550
