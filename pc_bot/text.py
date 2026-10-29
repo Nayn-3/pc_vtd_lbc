@@ -11,7 +11,7 @@ NEGATIONS = {"pas", "aucun", "aucune", "sans", "jamais", "ni", "zero", "non", "0
 
 def normalize(text: str) -> str:
     """Minuscules, sans accents, ponctuation remplacée par des espaces."""
-    text = unicodedata.normalize("NFKD", text.lower())
+    text = unicodedata.normalize("NFKD", text.lower().replace("×", "x"))
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     return _NON_ALNUM.sub(" ", text).strip()
 
