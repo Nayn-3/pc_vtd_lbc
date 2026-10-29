@@ -32,6 +32,10 @@ SAMPLES = {
 
 
 def setup_logging(settings: Settings, verbose: bool) -> None:
+    # La console Windows ne sait pas toujours afficher les emojis des titres d'annonces.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
     log_file = settings.general.get("log_file")
     if log_file:
