@@ -29,11 +29,13 @@ def percent(value: float) -> str:
 
 class Analyzer:
     def __init__(self, catalog: ComponentCatalog, prices: PriceEngine, pricing: dict[str, Any],
-                 include_full_pcs: bool = False):
+                 include_full_pcs: bool = False, watchlist: dict[str, float] | None = None):
         self.catalog = catalog
         self.prices = prices
         self.pricing = pricing
         self.include_full_pcs = include_full_pcs
+        # Clé de modèle ("gpu:rtx 5070 ti") -> prix maximum accepté pour un achat perso.
+        self.watchlist = watchlist or {}
 
     def evaluate(self, listing: Listing) -> Evaluation:
         classification = self.catalog.classify(listing.title, self.include_full_pcs)
@@ -65,14 +67,21 @@ class Analyzer:
         evaluation.reference = reference
         evaluation.discount = 1 - listing.price / reference.value
 
+        if listing.price < reference.value * self.pricing["scam_ratio"]:
+            evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
+            return evaluation
+        watch_price = self.watchlist.get(components[0].key) if category is not Category.KIT \
+            else None
+        if (watch_price is not None and listing.price <= watch_price
+                and condition.status is ConditionStatus.OK):
+            evaluation.is_deal = evaluation.watch = True
+            self._explain_watch(evaluation, watch_price)
+            return evaluation
+
         max_price = self.pricing.get("max_price", {}).get(category.value)
         if max_price is not None and listing.price > max_price:
             evaluation.rejection = f"au-dessus du budget ({euros(max_price)})"
             return evaluation
-        if listing.price < reference.value * self.pricing["scam_ratio"]:
-            evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
-            return evaluation
-
         repairable = condition.status is ConditionStatus.REPAIRABLE
         threshold = self.pricing["repairable_threshold" if repairable else "deal_threshold"]
         if evaluation.discount < threshold:
@@ -90,18 +99,34 @@ class Analyzer:
         self._explain(evaluation)
         return evaluation
 
+    def _explain_watch(self, evaluation: Evaluation, watch_price: float) -> None:
+        assert evaluation.reference is not None and evaluation.discount is not None
+        evaluation.reasons.append(f"⭐ Sur ta liste de souhaits : {euros(evaluation.listing.price)}"
+                                  f" pour un budget de {euros(watch_price)}.")
+        position = ("sous" if evaluation.discount >= 0 else "au-dessus de")
+        evaluation.reasons.append(f"{percent(abs(evaluation.discount))} {position} la référence "
+                                  f"de {euros(evaluation.reference.value)} "
+                                  f"({evaluation.reference.source}).")
+        self._explain_details(evaluation)
+
     def _explain(self, evaluation: Evaluation) -> None:
-        listing = evaluation.listing
         reference = evaluation.reference
         assert reference is not None and evaluation.discount is not None
-        reasons, warnings = evaluation.reasons, evaluation.warnings
-        condition = evaluation.condition
-        components = evaluation.classification.components
-
+        reasons = evaluation.reasons
         reasons.append(f"Prix {percent(evaluation.discount)} sous la référence de "
                        f"{euros(reference.value)} ({reference.source}).")
         reasons.append(f"Marge brute potentielle à la revente : environ "
                        f"{euros(evaluation.savings or 0)}.")
+        self._explain_details(evaluation)
+
+    def _explain_details(self, evaluation: Evaluation) -> None:
+        """Motifs et points de vigilance communs à toutes les alertes."""
+        listing = evaluation.listing
+        reference = evaluation.reference
+        assert reference is not None
+        reasons, warnings = evaluation.reasons, evaluation.warnings
+        condition = evaluation.condition
+        components = evaluation.classification.components
         if evaluation.classification.category is Category.KIT:
             reasons.append(f"Kit de {len(components)} pièces : "
                            + ", ".join(f"{c.label} (~{euros(c.ref_price)})" for c in components)

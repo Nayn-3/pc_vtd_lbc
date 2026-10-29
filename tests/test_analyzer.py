@@ -80,3 +80,29 @@ def test_small_savings_are_not_worth_it(analyzer):
 def test_unavailable_listing_is_rejected(analyzer):
     gone = listing("RTX 3070", 150, unavailable=True)
     assert "indisponible" in analyzer.evaluate(gone).rejection
+
+
+def watch_analyzer(storage, pricing_config, max_price=750):
+    from pc_bot.analyzer import Analyzer
+    from pc_bot.catalog import ComponentCatalog
+    from pc_bot.pricing import PriceEngine
+
+    return Analyzer(ComponentCatalog.load({"gpu:rtx 5070 ti": 650}),
+                    PriceEngine(storage, min_samples=3), pricing_config,
+                    watchlist={"gpu:rtx 5070 ti": max_price})
+
+
+def test_watchlist_alerts_below_personal_budget(storage, pricing_config):
+    analyzer = watch_analyzer(storage, pricing_config)
+    ev = analyzer.evaluate(listing("Asus TUF RTX 5070 Ti 16Go", 720, "Fonctionne parfaitement"))
+    assert ev.is_deal and ev.watch  # au-dessus du budget GPU et de la référence : alerte quand même
+    assert ev.reasons[0] == "⭐ Sur ta liste de souhaits : 720 € pour un budget de 750 €."
+    assert "au-dessus de la référence" in ev.reasons[1]
+
+
+def test_watchlist_keeps_safety_checks(storage, pricing_config):
+    analyzer = watch_analyzer(storage, pricing_config)
+    assert not analyzer.evaluate(listing("RTX 5070 Ti", 760)).is_deal
+    assert not analyzer.evaluate(listing("RTX 5070 Ti HS", 300, "artefacts", uid="2")).is_deal
+    assert not analyzer.evaluate(listing("RTX 5070 Ti pins tordus", 400, uid="3")).watch
+    assert "anormalement bas" in analyzer.evaluate(listing("RTX 5070 Ti", 60, uid="4")).rejection
