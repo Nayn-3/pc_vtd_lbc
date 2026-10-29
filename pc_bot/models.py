@@ -101,6 +101,7 @@ class ConditionReport:
     status: ConditionStatus
     issues: list[str] = field(default_factory=list)
     positives: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def label(self) -> str:
