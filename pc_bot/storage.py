@@ -97,6 +97,32 @@ class Storage:
         )
         return [row[0] for row in rows]
 
+    def observations_with_titles(self) -> list[tuple[str, str, float, str]]:
+        """(uid, modèle, prix, titre) de chaque prix mémorisé dont l'annonce est connue."""
+        rows = self.conn.execute(
+            "SELECT o.uid, o.model_key, o.price, l.title FROM price_observations o"
+            " JOIN listings l ON l.uid = o.uid ORDER BY o.model_key"
+        )
+        return list(rows)
+
+    def rekey_observation(self, uid: str, old_key: str, new_key: str) -> None:
+        """Rattache un prix mémorisé à un autre modèle en gardant sa date."""
+        with self.conn:
+            self.conn.execute(
+                "UPDATE OR IGNORE price_observations SET model_key = ?"
+                " WHERE uid = ? AND model_key = ?",
+                (new_key, uid, old_key),
+            )
+            self.conn.execute(
+                "DELETE FROM price_observations WHERE uid = ? AND model_key = ?", (uid, old_key)
+            )
+
+    def delete_observation(self, uid: str, model_key: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "DELETE FROM price_observations WHERE uid = ? AND model_key = ?", (uid, model_key)
+            )
+
     def models_since(self, since: datetime) -> dict[str, list[float]]:
         rows = self.conn.execute(
             "SELECT model_key, price FROM price_observations WHERE observed_at >= ?"

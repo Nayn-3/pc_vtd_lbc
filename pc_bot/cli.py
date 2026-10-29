@@ -138,6 +138,29 @@ def cmd_prices(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_clean_history(settings: Settings, args: argparse.Namespace) -> int:
+    from .pricing import stale_observations
+
+    storage = Storage(settings.general["database"])
+    catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
+    stale = stale_observations(storage, catalog)
+    moved = 0
+    for uid, key, price, title, reason, new_key in stale:
+        action = f"-> {new_key}" if new_key else "supprimé"
+        print(f"{key:24} {euros(price):>8}  {title.splitlines()[0][:55]:55}  {action} ({reason})")
+        moved += new_key is not None
+        if args.dry_run:
+            continue
+        if new_key:
+            storage.rekey_observation(uid, key, new_key)
+        else:
+            storage.delete_observation(uid, key)
+    storage.close()
+    prefix = "Simulation : " if args.dry_run else ""
+    print(f"\n{prefix}{len(stale) - moved} prix supprimés, {moved} rattachés au bon modèle.")
+    return 0
+
+
 def cmd_diagnose(settings: Settings, args: argparse.Namespace) -> int:
     from .diagnose import run_diagnostic
 
@@ -159,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("price", type=float)
     analyze.add_argument("-d", "--description")
     sub.add_parser("prices", help="affiche l'historique des prix observés")
+    clean = sub.add_parser("clean-history",
+                           help="retire de l'historique les prix mal classés autrefois")
+    clean.add_argument("-n", "--dry-run", action="store_true",
+                       help="affiche ce qui serait supprimé sans rien modifier")
     diagnose = sub.add_parser("diagnose", help="teste l'accès à Vinted et Leboncoin")
     diagnose.add_argument("-b", "--browsers", nargs="+",
                           help="empreintes à tester (défaut : chrome safari firefox edge)")
@@ -168,5 +195,6 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings(args.config)
     setup_logging(settings, args.verbose)
     commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
-                "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose}
+                "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose,
+                "clean-history": cmd_clean_history}
     return commands[args.command](settings, args)
