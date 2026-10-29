@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any
 
 from .catalog import ComponentCatalog
@@ -29,13 +30,11 @@ def percent(value: float) -> str:
 
 class Analyzer:
     def __init__(self, catalog: ComponentCatalog, prices: PriceEngine, pricing: dict[str, Any],
-                 include_full_pcs: bool = False, watchlist: dict[str, float] | None = None):
+                 include_full_pcs: bool = False):
         self.catalog = catalog
         self.prices = prices
         self.pricing = pricing
         self.include_full_pcs = include_full_pcs
-        # Clé de modèle ("gpu:rtx 5070 ti") -> prix maximum accepté pour un achat perso.
-        self.watchlist = watchlist or {}
 
     def evaluate(self, listing: Listing) -> Evaluation:
         classification = self.catalog.classify(listing.title, self.include_full_pcs)
@@ -70,13 +69,8 @@ class Analyzer:
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
             return evaluation
-        watch_price = self.watchlist.get(components[0].key) if category is not Category.KIT \
-            else None
-        if (watch_price is not None and listing.price <= watch_price
-                and condition.status is ConditionStatus.OK):
-            evaluation.is_deal = evaluation.watch = True
-            self._explain_watch(evaluation, watch_price)
-            return evaluation
+        evaluation.watchable = (category is not Category.KIT
+                                and condition.status is ConditionStatus.OK)
 
         max_price = self.pricing.get("max_price", {}).get(category.value)
         if max_price is not None and listing.price > max_price:
@@ -99,15 +93,20 @@ class Analyzer:
         self._explain(evaluation)
         return evaluation
 
-    def _explain_watch(self, evaluation: Evaluation, watch_price: float) -> None:
-        assert evaluation.reference is not None and evaluation.discount is not None
-        evaluation.reasons.append(f"⭐ Sur ta liste de souhaits : {euros(evaluation.listing.price)}"
-                                  f" pour un budget de {euros(watch_price)}.")
-        position = ("sous" if evaluation.discount >= 0 else "au-dessus de")
-        evaluation.reasons.append(f"{percent(abs(evaluation.discount))} {position} la référence "
-                                  f"de {euros(evaluation.reference.value)} "
-                                  f"({evaluation.reference.source}).")
-        self._explain_details(evaluation)
+    def for_watch(self, evaluation: Evaluation, max_price: float) -> Evaluation:
+        """Fiche d'alerte pour une liste de souhaits (achat perso sous ``max_price``)."""
+        assert evaluation.watchable and evaluation.reference is not None
+        alert = replace(evaluation, watch=True, is_deal=True, rejection=None, reasons=[],
+                        warnings=[], outcome=None)
+        discount = evaluation.discount or 0
+        alert.reasons.append(f"⭐ Sur ta liste de souhaits : {euros(evaluation.listing.price)}"
+                             f" pour un budget de {euros(max_price)}.")
+        position = "sous" if discount >= 0 else "au-dessus de"
+        alert.reasons.append(f"{percent(abs(discount))} {position} la référence de "
+                             f"{euros(evaluation.reference.value)} "
+                             f"({evaluation.reference.source}).")
+        self._explain_details(alert)
+        return alert
 
     def _explain(self, evaluation: Evaluation) -> None:
         reference = evaluation.reference

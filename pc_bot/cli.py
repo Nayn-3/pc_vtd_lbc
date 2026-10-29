@@ -45,6 +45,8 @@ def setup_logging(settings: Settings, verbose: bool) -> None:
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)-7s %(name)s : %(message)s")
     logging.getLogger("curl_cffi").setLevel(logging.WARNING)
+    # discord.py prévient que la voix n'est pas installée : inutile ici.
+    logging.getLogger("discord").setLevel(logging.ERROR)
 
 
 def _offline_analyzer(settings: Settings) -> Analyzer:
@@ -56,6 +58,16 @@ def _offline_analyzer(settings: Settings) -> Analyzer:
 
 def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     bot = build_bot(settings)
+    discord_bot = None
+    if settings.discord.get("token"):
+        from .discord_bot import DiscordBot, describe_status
+
+        discord_bot = DiscordBot(settings, lambda: describe_status(bot))
+        if discord_bot.start():
+            bot.messenger = discord_bot.send_alert
+        else:
+            logging.error("Le bot Discord ne s'est pas connecté : commandes /souhait "
+                          "indisponibles (vérifie DISCORD_BOT_TOKEN).")
     if not bot.sources:
         print("Aucune source activée dans la configuration.")
         return 1
@@ -73,6 +85,8 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         logging.info("Arrêt demandé, à bientôt !")
     finally:
+        if discord_bot:
+            discord_bot.stop()
         bot.storage.close()
     return 0
 

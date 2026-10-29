@@ -232,6 +232,43 @@ Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
 > 🔒 Une URL de webhook permet à n'importe qui d'écrire dans ton salon : ne la partage pas.
 > Le fichier `.env` est exclu de Git.
 
+### Bot Discord avec commandes (facultatif)
+
+Les webhooks suffisent pour recevoir les alertes. Pour que **chaque membre du serveur**
+gère sa propre liste de souhaits depuis Discord et reçoive ses alertes en **message
+privé**, crée en plus un bot Discord (gratuit, environ 5 minutes) :
+
+1. Va sur <https://discord.com/developers/applications>, puis **New Application**, et
+   nomme-la « PC Bot ».
+2. Dans l'onglet **Bot**, clique sur **Reset Token** et copie le jeton dans `.env` :
+   `DISCORD_BOT_TOKEN=...`. Ne le partage jamais : il donne le contrôle du bot.
+3. Dans **OAuth2 → URL Generator**, coche les scopes `bot` et `applications.commands`,
+   puis les permissions **View Channels**, **Send Messages** et **Embed Links**. Ouvre
+   l'URL générée et ajoute le bot à ton serveur.
+4. Dans Discord, active **Paramètres → Avancés → Mode développeur**, puis :
+   - clic droit sur ton serveur → **Copier l'identifiant du serveur** →
+     `DISCORD_GUILD_ID=...` (les commandes apparaissent alors immédiatement) ;
+   - facultatif : clic droit sur un salon → **Copier l'identifiant du salon** →
+     `DISCORD_WATCH_CHANNEL_ID=...`, utilisé quand quelqu'un a fermé ses messages
+     privés (le bot l'y mentionne).
+5. Relance le bot : « Bot Discord connecté » apparaît dans le terminal.
+
+Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
+
+| Commande | Effet |
+| --- | --- |
+| `/souhait ajouter modele:rtx 5070 ti prix_max:750` | alerte en message privé pour toute annonce fonctionnelle sous ce prix |
+| `/souhait liste` | voir sa liste |
+| `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
+| `/prix modele:rtx 3070` | prix de référence et prix observés |
+| `/statut` | dernière tournée, sources en pause, nombre de souhaits |
+
+Chaque modèle surveillé ajoute une recherche : 3 souhaits par personne et 8 modèles
+différents au maximum (section `discord` de la configuration). Sur Leboncoin, au-delà
+de 3 recherches prioritaires, les souhaits passent en rotation. Les membres doivent
+autoriser les messages privés venant des membres du serveur (paramètres de
+confidentialité du serveur).
+
 ---
 
 ## 4. Configuration

@@ -21,6 +21,7 @@ from .sources import Source
 from .sources.leboncoin import LeboncoinSource
 from .sources.vinted import VintedSource
 from .storage import Storage
+from .watches import CONFIG_OWNER, Watch, WatchStore, watch_searches
 
 log = logging.getLogger(__name__)
 
@@ -47,9 +48,16 @@ class CycleStats:
         return text
 
 
+# Envoie une alerte personnelle à un utilisateur Discord ; renvoie True si elle est partie.
+Messenger = Callable[[str, Evaluation], bool]
+
+
 class Bot:
     def __init__(self, settings: Settings, sources: list[Source], analyzer: Analyzer,
                  storage: Storage, notifier: DiscordNotifier, *,
+                 watch_store: WatchStore | None = None,
+                 config_watches: list[Watch] | None = None,
+                 messenger: Messenger | None = None,
                  sleep: Callable[[float], None] = time.sleep,
                  now: Callable[[], datetime] = datetime.now):
         self.settings = settings
@@ -57,11 +65,60 @@ class Bot:
         self.analyzer = analyzer
         self.storage = storage
         self.notifier = notifier
+        self.watch_store = watch_store
+        self.config_watches = config_watches or []
+        self.messenger = messenger
         self.sleep = sleep
         self.now = now
+        self.last_stats: CycleStats | None = None
+        self.last_cycle_at: datetime | None = None
         self._blocked: set[str] = set()
         self._cycle = 0
         self._rotation: dict[str, int] = {}
+
+    @property
+    def blocked_sources(self) -> set[str]:
+        return set(self._blocked)
+
+    # -- Listes de souhaits ---------------------------------------------------------------
+
+    def all_watches(self) -> list[Watch]:
+        return self.config_watches + (self.watch_store.all() if self.watch_store else [])
+
+    def watchers_for(self, evaluation: Evaluation) -> list[Watch]:
+        if not evaluation.watchable:
+            return []
+        key = evaluation.classification.components[0].key
+        price = evaluation.listing.price
+        return [w for w in self.all_watches() if w.model_key == key and price <= w.max_price]
+
+    def notify_watchers(self, evaluation: Evaluation, watchers: list[Watch],
+                        drop_reason: str | None) -> int:
+        listing = evaluation.listing
+        sent = 0
+        for watch in watchers:
+            store = self.watch_store
+            last = store.last_notified_price(listing.uid, watch.owner) if store else None
+            if last is not None and listing.price > last * PRICE_DROP_RATIO:
+                continue
+            alert = self.analyzer.for_watch(evaluation, watch.max_price)
+            if drop_reason:
+                alert.reasons.insert(0, drop_reason)
+            if watch.owner == CONFIG_OWNER:
+                ok = self.notifier.notify(alert)
+            elif self.messenger is not None:
+                ok = self.messenger(watch.owner, alert)
+            else:
+                log.warning("Alerte pour %s non envoyée : bot Discord non configuré",
+                            watch.owner_name)
+                ok = False
+            if ok:
+                sent += 1
+                log.info("Alerte souhait envoyée à %s : %s à %s", watch.owner_name,
+                         listing.title, euros(listing.price))
+                if store:
+                    store.mark_notified(listing.uid, watch.owner, listing.price)
+        return sent
 
     # -- Traitement d'une annonce -------------------------------------------------------
 
@@ -79,48 +136,53 @@ class Bot:
             previous_price = stored.price if stored and listing.price < stored.price else None
 
         evaluation = self.analyzer.evaluate(listing)
-        if evaluation.is_deal and not listing.description_checked:
+        watchers = self.watchers_for(evaluation)
+        if (evaluation.is_deal or watchers) and not listing.description_checked:
             try:
                 source.enrich(listing)
             except BlockedError as exc:
                 log.info("Description non récupérée : %s", exc)
             if listing.description_checked or listing.unavailable:
                 evaluation = self.analyzer.evaluate(listing)
+                watchers = self.watchers_for(evaluation)
         self.analyzer.record(evaluation)
         category = evaluation.classification.category
         self.storage.save_listing(listing, category.value if category else None)
 
-        if not evaluation.is_deal:
+        if not evaluation.is_deal and not watchers:
             log.debug("Ignorée %s « %s » : %s", listing.uid, listing.title, evaluation.rejection)
             return evaluation
         max_age = self.settings.general.get("max_listing_age_hours")
         age = listing.age_hours()
         if previous_price is None and max_age and age is not None and age > max_age:
             evaluation.outcome = "trop anciennes"
-            log.info("Bonne affaire non envoyée, publiée il y a %.0f h (limite %s h) : %s à %s",
-                     age, max_age, listing.title, euros(listing.price))
+            log.info("Annonce intéressante non envoyée, publiée il y a %.0f h (limite %s h) : "
+                     "%s à %s", age, max_age, listing.title, euros(listing.price))
             return evaluation
+        drop_reason = None
         if previous_price is not None:
-            evaluation.reasons.insert(0, f"Baisse de prix : {euros(previous_price)} → "
-                                         f"{euros(listing.price)}.")
+            drop_reason = f"Baisse de prix : {euros(previous_price)} → {euros(listing.price)}."
 
-        log.info("Bonne affaire : %s à %s (%s)", listing.title, euros(listing.price), listing.url)
-        if self.notifier.notify(evaluation):
-            evaluation.outcome = "envoyées"
-            self.storage.mark_notified(listing.uid, listing.price)
-        else:
-            evaluation.outcome = "échecs d'envoi"
+        if evaluation.is_deal:
+            if drop_reason:
+                evaluation.reasons.insert(0, drop_reason)
+            log.info("Bonne affaire : %s à %s (%s)", listing.title, euros(listing.price),
+                     listing.url)
+            if self.notifier.notify(evaluation):
+                evaluation.outcome = "envoyées"
+                self.storage.mark_notified(listing.uid, listing.price)
+            else:
+                evaluation.outcome = "échecs d'envoi"
+        evaluation.watch_alerts = self.notify_watchers(evaluation, watchers, drop_reason)
         return evaluation
 
     # -- Tournées -----------------------------------------------------------------------
 
     def searches_for(self, source: Source) -> list[Search]:
-        """Recherches propres à la source (sinon générales) + liste de souhaits, prioritaire."""
+        """Recherches propres à la source (sinon générales) + listes de souhaits, prioritaires."""
         own = source.config.get("searches")
         searches = parse_searches(own) if own else list(self.settings.searches)
-        searches += [Search(item.query, item.max_price, priority=True)
-                     for item in self.settings.watchlist]
-        return searches
+        return searches + watch_searches(self.all_watches())
 
     def searches_this_cycle(self, source: Source) -> list[Search]:
         """Recherches prioritaires + une part des autres, à tour de rôle (searches_per_cycle).
@@ -134,6 +196,10 @@ class Bot:
             return searches
         priority = [s for s in searches if s.priority]
         others = [s for s in searches if not s.priority]
+        # Trop de recherches prioritaires (nombreux souhaits) : l'excédent passe en rotation.
+        max_priority = source.config.get("max_priority_searches")
+        if max_priority is not None and len(priority) > max_priority:
+            priority, others = priority[:max_priority], priority[max_priority:] + others
         if not others:
             return priority
         start = self._rotation.get(source.name, 0)
@@ -182,7 +248,10 @@ class Bot:
                         stats.deals += evaluation.is_deal
                         if evaluation.outcome:
                             stats.outcomes[evaluation.outcome] += 1
+                        if evaluation.watch_alerts:
+                            stats.outcomes["alertes perso"] += evaluation.watch_alerts
         log.info("%s", stats.summary())
+        self.last_stats, self.last_cycle_at = stats, self.now()
         return stats
 
     def _on_blocked(self, source: Source, exc: BlockedError) -> None:
@@ -221,17 +290,18 @@ class Bot:
             self.sleep(delay)
 
 
-def watchlist_keys(catalog: ComponentCatalog, settings: Settings) -> dict[str, float]:
-    """Associe chaque souhait ("rtx 5070 ti") à la clé du modèle reconnu par le catalogue."""
-    keys = {}
+def config_watches(catalog: ComponentCatalog, settings: Settings) -> list[Watch]:
+    """Souhaits de config.yaml, associés à la clé du modèle reconnu ("gpu:rtx 5070 ti")."""
+    watches = []
     for item in settings.watchlist:
         classification = catalog.classify(item.query)
         if len(classification.components) != 1:
             log.warning("Liste de souhaits : « %s » ne désigne pas un modèle précis, ignoré",
                         item.query)
             continue
-        keys[classification.components[0].key] = item.max_price
-    return keys
+        watches.append(Watch(CONFIG_OWNER, "config.yaml", item.query,
+                             classification.components[0].key, item.max_price))
+    return watches
 
 
 def build_bot(settings: Settings) -> Bot:
@@ -239,12 +309,13 @@ def build_bot(settings: Settings) -> Bot:
     catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
     prices = PriceEngine(storage, settings.pricing["history_days"], settings.pricing["min_samples"])
     analyzer = Analyzer(catalog, prices, settings.pricing,
-                        settings.general.get("include_full_pcs", False),
-                        watchlist_keys(catalog, settings))
+                        settings.general.get("include_full_pcs", False))
     sources = []
     for name, config in settings.sources.items():
         if config.get("enabled", True) and name in SOURCE_TYPES:
             # Une source peut surcharger les réglages HTTP (ex. sources.leboncoin.http.impersonate).
             client = PoliteClient(name, **{**settings.http, **config.get("http", {})})
             sources.append(SOURCE_TYPES[name](client, config))
-    return Bot(settings, sources, analyzer, storage, DiscordNotifier(settings.webhooks))
+    return Bot(settings, sources, analyzer, storage, DiscordNotifier(settings.webhooks),
+               watch_store=WatchStore(settings.general["database"]),
+               config_watches=config_watches(catalog, settings))

@@ -41,6 +41,8 @@ class Settings:
     searches: list[Search]
     webhooks: dict[str, str] = field(default_factory=dict)
     watchlist: list[WatchItem] = field(default_factory=list)
+    # Bot Discord (commandes) : jeton, serveur, salon de secours et limites.
+    discord: dict[str, Any] = field(default_factory=dict)
 
     def max_price(self, category: Category) -> float | None:
         return self.pricing.get("max_price", {}).get(category.value)
@@ -108,4 +110,19 @@ def load_settings(path: Path | str | None = None, env_file: Path | str | None = 
         webhooks=read_webhooks(),
         watchlist=[WatchItem(str(w["query"]), float(w["max_price"]))
                    for w in raw.get("watchlist") or []],
+        discord=read_discord(raw.get("discord") or {}),
     )
+
+
+def _int_env(name: str) -> int | None:
+    value = (os.environ.get(name) or "").strip()
+    return int(value) if value.isdigit() else None
+
+
+def read_discord(config: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **config,
+        "token": (os.environ.get("DISCORD_BOT_TOKEN") or "").strip() or None,
+        "guild_id": _int_env("DISCORD_GUILD_ID"),
+        "watch_channel_id": _int_env("DISCORD_WATCH_CHANNEL_ID"),
+    }

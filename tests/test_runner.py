@@ -185,21 +185,59 @@ def test_removed_vinted_item_is_not_notified(make_bot):
     assert notifier.sent == []
 
 
-def test_watchlist_adds_priority_searches(make_bot, settings):
-    from pc_bot.config import WatchItem
+def make_watch(owner="42", query="rtx 3070", max_price=200.0, name="alice"):
+    from pc_bot.watches import Watch
 
-    settings.watchlist = [WatchItem("rtx 5070 ti", 750)]
+    return Watch(owner, name, query, "gpu:" + query, max_price)
+
+
+def test_watch_searches_are_prioritised_and_capped(make_bot):
+    from pc_bot.watches import Watch
+
     source = FakeSource([])
-    source.config = {"searches_per_cycle": 1, "searches": ["a", "b"]}
+    source.config = {"searches_per_cycle": 1, "max_priority_searches": 1,
+                     "searches": ["a", "b"]}
     bot, _ = make_bot(source)
-    queries = [s.query for s in bot.searches_this_cycle(source)]
-    assert queries == ["rtx 5070 ti", "a"]
+    bot.config_watches = [make_watch(query="rtx 5070 ti", max_price=750),
+                          Watch("7", "bob", "rx 9070 xt", "gpu:rx 9070 xt", 600)]
+    rounds = [[s.query for s in bot.searches_this_cycle(source)] for _ in range(3)]
+    # 1 recherche prioritaire maximum : le second souhait passe en rotation.
+    assert rounds == [["rtx 5070 ti", "rx 9070 xt"], ["rtx 5070 ti", "a"], ["rtx 5070 ti", "b"]]
 
 
-def test_watchlist_keys_resolve_models(settings):
+def test_personal_alert_sent_to_each_matching_user(make_bot, storage):
+    from pc_bot.watches import WatchStore
+
+    store = WatchStore(":memory:")
+    store.add(make_watch(owner="42", max_price=200, name="alice"))
+    store.add(make_watch(owner="7", max_price=150, name="bob"))
+    sent = []
+    source = FakeSource([[listing("1", "RTX 3070", 190)], [listing("1", "RTX 3070", 185)]])
+    bot, notifier = make_bot(source)
+    bot.watch_store = store
+    bot.messenger = lambda owner, alert: sent.append((owner, alert)) or True
+    stats = bot.run_cycle()
+    bot.run_cycle()  # légère baisse : pas de nouvelle alerte
+    assert [owner for owner, _ in sent] == ["42"]  # bob a un budget de 150 €
+    assert sent[0][1].watch and sent[0][1].reasons[0].startswith("⭐")
+    assert stats.outcomes["alertes perso"] == 1
+    assert len(notifier.sent) == 1  # l'alerte revente publique part aussi (190 € < référence)
+
+
+def test_config_watch_uses_webhook(make_bot):
+    source = FakeSource([[listing("1", "RTX 3070", 240)]])
+    bot, notifier = make_bot(source)
+    bot.config_watches = [make_watch(owner="config", max_price=250)]
+    bot.run_cycle()
+    assert [alert.watch for alert in notifier.sent] == [True]
+
+
+def test_config_watches_resolve_models(settings):
     from pc_bot.catalog import ComponentCatalog
     from pc_bot.config import WatchItem
-    from pc_bot.runner import watchlist_keys
+    from pc_bot.runner import config_watches
 
     settings.watchlist = [WatchItem("rtx 5070 ti", 750), WatchItem("carte graphique", 300)]
-    assert watchlist_keys(ComponentCatalog.load(), settings) == {"gpu:rtx 5070 ti": 750}
+    watches = config_watches(ComponentCatalog.load(), settings)
+    assert [(w.owner, w.model_key, w.max_price) for w in watches] == [
+        ("config", "gpu:rtx 5070 ti", 750)]

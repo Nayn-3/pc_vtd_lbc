@@ -79,6 +79,8 @@ sources:
     # "priority" passent à chaque tournée (~5 min), les autres à tour de rôle
     # (searches_per_cycle par tournée). Délais plus longs et pauses plus longues si blocage.
     searches_per_cycle: 2
+    # Au-delà, les recherches prioritaires (souhaits) passent elles aussi en rotation.
+    max_priority_searches: 3
     http:
       min_delay: 8
       max_delay: 20
@@ -102,6 +104,13 @@ sources:
 #   watchlist:
 #     - {query: "rtx 5070 ti", max_price: 750}
 watchlist: []
+
+# Bot Discord (facultatif, jeton DISCORD_BOT_TOKEN dans .env) : chaque membre du serveur
+# gère sa liste avec /souhait ajouter, /souhait liste, /souhait retirer, et reçoit ses
+# alertes en message privé. Limites pour ne pas multiplier les recherches.
+discord:
+  max_watches_per_user: 3
+  max_watch_models: 8
 
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
 # pour reconnaître le composant : une recherche large suffit.

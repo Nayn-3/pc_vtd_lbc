@@ -1,0 +1,190 @@
+"""Listes de souhaits par utilisateur : stockage SQLite et logique des commandes Discord."""
+
+from __future__ import annotations
+
+import sqlite3
+import statistics
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from .analyzer import euros
+from .catalog import ComponentCatalog
+from .config import Search
+from .models import Category
+from .pricing import PriceEngine
+
+# Propriétaire des souhaits déclarés dans config/config.yaml (alertes par webhook).
+CONFIG_OWNER = "config"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS watches (
+    owner TEXT NOT NULL,
+    owner_name TEXT NOT NULL,
+    query TEXT NOT NULL,
+    model_key TEXT NOT NULL,
+    max_price REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (owner, model_key)
+);
+CREATE TABLE IF NOT EXISTS watch_notifications (
+    uid TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    price REAL NOT NULL,
+    notified_at TEXT NOT NULL,
+    PRIMARY KEY (uid, owner)
+);
+"""
+
+
+@dataclass(frozen=True)
+class Watch:
+    owner: str
+    owner_name: str
+    query: str
+    model_key: str
+    max_price: float
+
+
+class WatchError(Exception):
+    """Commande refusée : le message est destiné à l'utilisateur."""
+
+
+class WatchStore:
+    """Souhaits enregistrés via Discord. Chaque thread ouvre sa propre instance."""
+
+    def __init__(self, path: str | Path):
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(str(path), timeout=10)
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def add(self, watch: Watch) -> None:
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO watches (owner, owner_name, query, model_key, max_price, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(owner, model_key) DO UPDATE SET
+                       owner_name = excluded.owner_name, query = excluded.query,
+                       max_price = excluded.max_price""",
+                (watch.owner, watch.owner_name, watch.query, watch.model_key, watch.max_price,
+                 datetime.now(UTC).isoformat()),
+            )
+
+    def remove(self, owner: str, model_key: str) -> bool:
+        with self.conn:
+            cursor = self.conn.execute(
+                "DELETE FROM watches WHERE owner = ? AND model_key = ?", (owner, model_key)
+            )
+        return cursor.rowcount > 0
+
+    def _select(self, where: str = "", params: tuple = ()) -> list[Watch]:
+        rows = self.conn.execute(
+            "SELECT owner, owner_name, query, model_key, max_price FROM watches "
+            f"{where} ORDER BY created_at", params
+        )
+        return [Watch(*row) for row in rows]
+
+    def all(self) -> list[Watch]:
+        return self._select()
+
+    def for_owner(self, owner: str) -> list[Watch]:
+        return self._select("WHERE owner = ?", (owner,))
+
+    def last_notified_price(self, uid: str, owner: str) -> float | None:
+        row = self.conn.execute(
+            "SELECT price FROM watch_notifications WHERE uid = ? AND owner = ?", (uid, owner)
+        ).fetchone()
+        return row[0] if row else None
+
+    def mark_notified(self, uid: str, owner: str, price: float) -> None:
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO watch_notifications (uid, owner, price, notified_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(uid, owner) DO UPDATE SET
+                       price = excluded.price, notified_at = excluded.notified_at""",
+                (uid, owner, price, datetime.now(UTC).isoformat()),
+            )
+
+
+def watch_searches(watches: list[Watch]) -> list[Search]:
+    """Une recherche prioritaire par modèle surveillé, au prix maximum le plus haut demandé."""
+    by_model: dict[str, Search] = {}
+    for watch in watches:
+        current = by_model.get(watch.model_key)
+        if current is None or watch.max_price > (current.max_price or 0):
+            query = current.query if current else watch.query
+            by_model[watch.model_key] = Search(query, watch.max_price, priority=True)
+    return list(by_model.values())
+
+
+class WatchService:
+    """Logique des commandes /souhait et /prix, indépendante de Discord."""
+
+    def __init__(self, store: WatchStore, catalog: ComponentCatalog, prices: PriceEngine, *,
+                 max_per_user: int = 3, max_models: int = 8):
+        self.store = store
+        self.catalog = catalog
+        self.prices = prices
+        self.max_per_user = max_per_user
+        self.max_models = max_models
+
+    def resolve(self, model: str):
+        classification = self.catalog.classify(model)
+        if len(classification.components) != 1 or classification.category is Category.KIT:
+            raise WatchError(
+                f"Je ne reconnais pas « {model} » comme un modèle précis. Exemples : "
+                "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go »."
+            )
+        return classification.components[0]
+
+    def add(self, owner: str, owner_name: str, model: str, max_price: float) -> str:
+        if max_price <= 0:
+            raise WatchError("Le prix maximum doit être positif.")
+        component = self.resolve(model)
+        mine = {w.model_key for w in self.store.for_owner(owner)}
+        if component.key not in mine and len(mine) >= self.max_per_user:
+            raise WatchError(f"Tu as déjà {self.max_per_user} souhaits : retires-en un avec "
+                             "/souhait retirer avant d'en ajouter.")
+        models = {w.model_key for w in self.store.all()}
+        if component.key not in models and len(models) >= self.max_models:
+            raise WatchError(f"Le bot surveille déjà {self.max_models} modèles différents "
+                             "(limite pour ne pas être bloqué par les sites). Réessaie plus tard.")
+        self.store.add(Watch(owner, owner_name, model.strip(), component.key, max_price))
+        reference = self.prices.reference(component)
+        return (f"⭐ **{component.label}** ajouté à ta liste, jusqu'à **{euros(max_price)}**.\n"
+                f"Prix de référence actuel : {euros(reference.value)} ({reference.source}).\n"
+                "Tu recevras un message privé dès qu'une annonce correspond.")
+
+    def remove(self, owner: str, model: str) -> str:
+        component = self.resolve(model)
+        if not self.store.remove(owner, component.key):
+            raise WatchError(f"**{component.label}** n'est pas dans ta liste.")
+        return f"**{component.label}** retiré de ta liste."
+
+    def describe(self, owner: str) -> str:
+        watches = self.store.for_owner(owner)
+        if not watches:
+            return "Ta liste est vide. Ajoute un modèle avec /souhait ajouter."
+        lines = [f"• **{w.query}** jusqu'à {euros(w.max_price)}" for w in watches]
+        return "Ta liste de souhaits :\n" + "\n".join(lines)
+
+    def price_info(self, model: str, history_days: int = 30) -> str:
+        component = self.resolve(model)
+        reference = self.prices.reference(component)
+        since = datetime.now(UTC) - timedelta(days=history_days)
+        prices = self.store_prices(component.key, since)
+        text = f"**{component.label}** : référence {euros(reference.value)} ({reference.source})."
+        if prices:
+            text += (f"\n{len(prices)} annonces vues sur {history_days} j : médiane "
+                     f"{euros(statistics.median(prices))}, de {euros(min(prices))} à "
+                     f"{euros(max(prices))}.")
+        return text
+
+    def store_prices(self, model_key: str, since: datetime) -> list[float]:
+        return self.prices.storage.prices_since(model_key, since)

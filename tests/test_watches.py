@@ -1,0 +1,68 @@
+import pytest
+
+from pc_bot.catalog import ComponentCatalog
+from pc_bot.pricing import PriceEngine
+from pc_bot.watches import Watch, WatchError, WatchService, WatchStore, watch_searches
+
+
+@pytest.fixture
+def service(storage):
+    store = WatchStore(":memory:")
+    yield WatchService(store, ComponentCatalog.load(), PriceEngine(storage, min_samples=1),
+                       max_per_user=2, max_models=3)
+    store.close()
+
+
+def test_add_list_and_remove(service):
+    message = service.add("42", "alice", "RTX 5070 Ti", 750)
+    assert "RTX 5070 Ti" in message and "750 €" in message
+    assert "rtx 5070 ti" in service.describe("42").lower()
+    assert service.describe("7") .startswith("Ta liste est vide")
+    assert "retiré" in service.remove("42", "rtx 5070ti")
+    assert service.describe("42").startswith("Ta liste est vide")
+
+
+def test_updating_a_watch_changes_its_price(service):
+    service.add("42", "alice", "rtx 5070 ti", 750)
+    service.add("42", "alice", "RTX 5070 Ti", 700)
+    assert [w.max_price for w in service.store.for_owner("42")] == [700]
+
+
+def test_unknown_models_are_refused(service):
+    with pytest.raises(WatchError, match="modèle précis"):
+        service.add("42", "alice", "carte graphique", 300)
+    with pytest.raises(WatchError, match="positif"):
+        service.add("42", "alice", "rtx 3070", 0)
+
+
+def test_limits_per_user_and_global(service):
+    service.add("42", "alice", "rtx 3070", 250)
+    service.add("42", "alice", "rtx 3080", 350)
+    with pytest.raises(WatchError, match="déjà 2 souhaits"):
+        service.add("42", "alice", "rtx 4070", 400)
+    service.add("7", "bob", "rtx 4070", 400)
+    with pytest.raises(WatchError, match="déjà 3 modèles"):
+        service.add("7", "bob", "rx 9070 xt", 500)
+    service.add("7", "bob", "rtx 3070", 260)  # modèle déjà surveillé : accepté
+
+
+def test_price_info(service):
+    service.prices.record("vinted:1", service.resolve("rtx 3070"), 300)
+    info = service.price_info("rtx 3070")
+    assert "RTX 3070" in info and "1 annonces vues" in info
+
+
+def test_watch_searches_merge_users_on_same_model():
+    watches = [Watch("1", "a", "rtx 3070", "gpu:rtx 3070", 250),
+               Watch("2", "b", "RTX 3070", "gpu:rtx 3070", 300),
+               Watch("2", "b", "b650", "motherboard:b650", 120)]
+    searches = watch_searches(watches)
+    assert [(s.query, s.max_price, s.priority) for s in searches] == [
+        ("rtx 3070", 300, True), ("b650", 120, True)]
+
+
+def test_notification_dedup(service):
+    store = service.store
+    assert store.last_notified_price("vinted:1", "42") is None
+    store.mark_notified("vinted:1", "42", 200)
+    assert store.last_notified_price("vinted:1", "42") == 200
