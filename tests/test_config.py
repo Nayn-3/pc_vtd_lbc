@@ -36,3 +36,14 @@ def test_watchlist_is_parsed(tmp_path, monkeypatch):
     cfg.write_text("watchlist:\n  - {query: rtx 5070 ti, max_price: 750}\n", encoding="utf-8")
     settings = load_settings(cfg, env_file=None)
     assert [(w.query, w.max_price) for w in settings.watchlist] == [("rtx 5070 ti", 750.0)]
+
+
+def test_discord_settings_from_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "abc")
+    monkeypatch.setenv("DISCORD_GUILD_ID", "123")
+    monkeypatch.delenv("DISCORD_WATCH_CHANNEL_ID", raising=False)
+    settings = load_settings(None, env_file=None)
+    assert settings.discord["token"] == "abc"
+    assert settings.discord["guild_id"] == 123
+    assert settings.discord["watch_channel_id"] is None
+    assert settings.discord["max_watches_per_user"] == 3
