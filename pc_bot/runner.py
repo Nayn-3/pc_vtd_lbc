@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import random
 import time
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .analyzer import Analyzer, euros
@@ -36,6 +37,14 @@ class CycleStats:
     analyzed: int = 0
     deals: int = 0
     errors: int = 0
+    outcomes: Counter[str] = field(default_factory=Counter)
+
+    def summary(self) -> str:
+        text = (f"Tournée terminée : {self.fetched} annonces lues, {self.analyzed} analysées, "
+                f"{self.deals} bonnes affaires")
+        if self.outcomes:
+            text += " (" + ", ".join(f"{n} {label}" for label, n in self.outcomes.items()) + ")"
+        return text
 
 
 class Bot:
@@ -58,10 +67,14 @@ class Bot:
         stored = self.storage.get_listing(listing.uid)
         if stored and stored.price == listing.price:
             return None
-        price_drop = stored is not None and stored.notified_price is not None
-        if price_drop and listing.price > stored.notified_price * PRICE_DROP_RATIO:
-            self.storage.save_listing(listing, None)
-            return None
+        if stored and stored.notified_price is not None:
+            if listing.price > stored.notified_price * PRICE_DROP_RATIO:
+                self.storage.save_listing(listing, None)
+                return None
+            previous_price: float | None = stored.notified_price
+        else:
+            # Une annonce déjà vue qui baisse son prix est une nouvelle occasion, même ancienne.
+            previous_price = stored.price if stored and listing.price < stored.price else None
 
         evaluation = self.analyzer.evaluate(listing)
         if evaluation.is_deal and not listing.description_checked:
@@ -80,16 +93,21 @@ class Bot:
             return evaluation
         max_age = self.settings.general.get("max_listing_age_hours")
         age = listing.age_hours()
-        if not price_drop and max_age and age is not None and age > max_age:
-            log.debug("Trop ancienne %s (%.0f h)", listing.uid, age)
+        if previous_price is None and max_age and age is not None and age > max_age:
+            evaluation.outcome = "trop anciennes"
+            log.info("Bonne affaire non envoyée, publiée il y a %.0f h (limite %s h) : %s à %s",
+                     age, max_age, listing.title, euros(listing.price))
             return evaluation
-        if price_drop:
-            evaluation.reasons.insert(0, f"Baisse de prix : {euros(stored.notified_price)} → "
+        if previous_price is not None:
+            evaluation.reasons.insert(0, f"Baisse de prix : {euros(previous_price)} → "
                                          f"{euros(listing.price)}.")
 
         log.info("Bonne affaire : %s à %s (%s)", listing.title, euros(listing.price), listing.url)
         if self.notifier.notify(evaluation):
+            evaluation.outcome = "envoyées"
             self.storage.mark_notified(listing.uid, listing.price)
+        else:
+            evaluation.outcome = "échecs d'envoi"
         return evaluation
 
     # -- Tournées -----------------------------------------------------------------------
@@ -128,8 +146,9 @@ class Bot:
                     if evaluation is not None:
                         stats.analyzed += 1
                         stats.deals += evaluation.is_deal
-        log.info("Tournée terminée : %d annonces lues, %d analysées, %d bonnes affaires",
-                 stats.fetched, stats.analyzed, stats.deals)
+                        if evaluation.outcome:
+                            stats.outcomes[evaluation.outcome] += 1
+        log.info("%s", stats.summary())
         return stats
 
     def _on_blocked(self, source: Source, exc: BlockedError) -> None:

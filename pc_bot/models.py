@@ -132,6 +132,8 @@ class Evaluation:
     rejection: str | None = None
     reasons: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # Suite donnée à une bonne affaire : "envoyée", "trop ancienne" ou "échec d'envoi".
+    outcome: str | None = None
 
     @property
     def savings(self) -> float | None:
