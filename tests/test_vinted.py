@@ -4,9 +4,16 @@ from datetime import UTC, datetime
 from fakes import FakeClient, FakeResponse, fixture_text
 
 from pc_bot.config import Search
-from pc_bot.sources.vinted import VintedSource, extract_description, parse_item
+from pc_bot.sources.vinted import (
+    VintedSource,
+    extract_catalog_items,
+    extract_description,
+    parse_item,
+)
 
 CATALOG = json.loads(fixture_text("vinted_catalog.json"))
+PAGE = fixture_text("vinted_catalog_page.html")
+API = {"mode": "api"}
 
 
 def test_parse_item_with_price_object():
@@ -34,7 +41,7 @@ def test_parse_item_without_price_is_skipped():
 
 def test_search_builds_query_and_parses_items():
     client = FakeClient({"/api/v2/catalog/items": FakeResponse(CATALOG)})
-    source = VintedSource(client, {"per_page": 20})
+    source = VintedSource(client, {"mode": "api", "per_page": 20})
     listings = source.search(Search("rtx", max_price=700))
     assert len(listings) == 2
     homepage, api = client.calls
@@ -48,7 +55,7 @@ def test_search_builds_query_and_parses_items():
 
 def test_expired_token_refreshes_session():
     client = FakeClient({"/api/v2/catalog/items": [401, FakeResponse(CATALOG)]})
-    source = VintedSource(client, {})
+    source = VintedSource(client, API)
     assert len(source.search(Search("ryzen"))) == 2
     assert client.resets == 1
 
@@ -68,7 +75,29 @@ def test_extract_description_handles_missing_meta():
 
 def test_referer_header_stays_ascii():
     client = FakeClient({"/api/v2/catalog/items": FakeResponse(CATALOG)})
-    VintedSource(client, {}).search(Search("carte mère"))
+    VintedSource(client, API).search(Search("carte mère"))
     referer = client.calls[-1][2]["headers"]["Referer"]
     assert referer.isascii()
     assert "carte+m%C3%A8re" in referer
+
+
+def test_extract_items_from_next_flight_data():
+    items = extract_catalog_items(PAGE)
+    assert [item["id"] for item in items] == [111, 112]
+
+
+def test_html_search_is_the_default():
+    client = FakeClient({"/catalog?": FakeResponse(text=PAGE)})
+    listings = VintedSource(client, {}).search(Search("carte mère", max_price=300))
+    url = client.calls[-1][1]
+    assert url.startswith("https://www.vinted.fr/catalog?") and url.isascii()
+    assert "order=newest_first" in url and "price_to=300" in url
+    first, second = listings
+    assert first.url == "https://www.vinted.fr/items/111-rtx-3070-fe"
+    assert first.price == 200 and first.condition == "Très bon état"
+    assert second.price == 70
+
+
+def test_page_without_items_returns_nothing():
+    client = FakeClient({"/catalog?": FakeResponse(text="<html></html>")})
+    assert VintedSource(client, {}).search(Search("rtx")) == []

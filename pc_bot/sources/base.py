@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -26,14 +27,18 @@ class Source(ABC):
 
 
 def to_float(value: Any) -> float | None:
-    """Convertit "180.0", 180, {"amount": "180.0"} ou [180] en float."""
+    """Convertit "180.0", "180,00 €", 180, {"amount": "180.0"} ou [180] en float."""
     if isinstance(value, dict):
         value = value.get("amount")
     if isinstance(value, list):
         value = value[0] if value else None
     if value in (None, ""):
         return None
+    if isinstance(value, int | float):
+        return float(value)
+    # "180.0", "180,00 €", "1 234,50 €"
+    text = re.sub(r"[^\d,.]", "", str(value)).replace(",", ".")
     try:
-        return float(str(value).replace(",", "."))
+        return float(text)
     except ValueError:
         return None
