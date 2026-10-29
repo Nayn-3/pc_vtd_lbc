@@ -17,13 +17,14 @@ import certifi
 import discord
 from discord import app_commands
 
+from .analyzer import Analyzer
 from .catalog import ComponentCatalog
 from .config import Settings
 from .models import Evaluation
 from .notifier import build_embed
 from .pricing import PriceEngine
 from .storage import Storage
-from .watches import WatchError, WatchService, WatchStore
+from .watches import WatchError, WatchService, WatchStore, build_test_alert
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ class DiscordBot:
         self.client = discord.Client(intents=discord.Intents.default())
         self.tree = app_commands.CommandTree(self.client)
         self.service: WatchService | None = None
+        self.analyzer: Analyzer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ready = threading.Event()
         self._register_events()
@@ -71,9 +73,11 @@ class DiscordBot:
         database = self.settings.general["database"]
         prices = PriceEngine(Storage(database), self.settings.pricing["history_days"],
                              self.settings.pricing["min_samples"])
+        catalog = ComponentCatalog.load(self.settings.pricing.get("overrides"))
+        self.analyzer = Analyzer(catalog, prices, self.settings.pricing)
         self.service = WatchService(
-            WatchStore(database), ComponentCatalog.load(self.settings.pricing.get("overrides")),
-            prices, max_per_user=self.settings.discord.get("max_watches_per_user", 3),
+            WatchStore(database), catalog, prices,
+            max_per_user=self.settings.discord.get("max_watches_per_user", 3),
             max_models=self.settings.discord.get("max_watch_models", 8),
         )
         try:
@@ -184,6 +188,21 @@ class DiscordBot:
         async def retirer(interaction: discord.Interaction, modele: str) -> None:
             await reply(interaction, lambda: self._service.remove(str(interaction.user.id),
                                                                    modele))
+
+        @group.command(name="test", description="Recevoir une alerte de test en message privé")
+        async def test(interaction: discord.Interaction) -> None:
+            await interaction.response.defer(ephemeral=True)
+            assert self.analyzer is not None
+            watches = self._service.store.for_owner(str(interaction.user.id))
+            alert = build_test_alert(self.analyzer, watches[0] if watches else None)
+            try:
+                await interaction.user.send(embed=to_discord_embed(alert))
+                message = "✅ Alerte de test envoyée en message privé."
+            except discord.HTTPException:
+                message = ("❌ Impossible de t'écrire en privé. Active « Autoriser les messages "
+                           "privés des membres du serveur » (clic droit sur le serveur > "
+                           "Paramètres de confidentialité), puis réessaie.")
+            await interaction.followup.send(message, ephemeral=True)
 
         @retirer.autocomplete("modele")
         async def retirer_choices(interaction: discord.Interaction,
