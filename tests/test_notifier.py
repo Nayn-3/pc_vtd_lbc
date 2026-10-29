@@ -64,3 +64,16 @@ def test_routing_and_rate_limit(analyzer):
 
 def test_missing_webhook_is_reported(analyzer):
     assert not DiscordNotifier({}, post=lambda *a, **k: Response()).notify(deal(analyzer))
+
+
+def test_watch_alerts_use_their_own_channel(analyzer):
+    calls = []
+    evaluation = deal(analyzer)
+    evaluation.watch = True
+    notifier = DiscordNotifier({"gpu": "https://hook/gpu", "watch": "https://hook/watch"},
+                               post=lambda url, json, timeout: calls.append((url, json))
+                               or Response(204))
+    assert notifier.notify(evaluation)
+    url, payload = calls[0]
+    assert url == "https://hook/watch"
+    assert payload["embeds"][0]["title"].startswith("⭐ 🎮")
