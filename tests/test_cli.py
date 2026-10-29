@@ -12,7 +12,8 @@ def config(tmp_path, monkeypatch):
             monkeypatch.delenv(name)
     path = tmp_path / "config.yaml"
     path.write_text(
-        f"general:\n  database: {tmp_path / 'db.sqlite'}\n  log_file: null\n", encoding="utf-8"
+        f"general:\n  database: '{(tmp_path / 'db.sqlite').as_posix()}'\n  log_file: null\n",
+        encoding="utf-8",
     )
     return str(path)
 
@@ -37,6 +38,6 @@ def test_prices_without_history(config, capsys):
     assert "Pas encore d'historique" in capsys.readouterr().out
 
 
-def test_test_discord_requires_webhooks(config, capsys, monkeypatch):
-    monkeypatch.chdir(config.rsplit("/", 1)[0])
+def test_test_discord_requires_webhooks(config, capsys, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
     assert main(["-c", config, "test-discord"]) == 1
