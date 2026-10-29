@@ -61,6 +61,7 @@ class Bot:
         self.now = now
         self._blocked: set[str] = set()
         self._cycle = 0
+        self._rotation: dict[str, int] = {}
 
     # -- Traitement d'une annonce -------------------------------------------------------
 
@@ -118,6 +119,26 @@ class Bot:
         own = source.config.get("searches")
         return parse_searches(own) if own else self.settings.searches
 
+    def searches_this_cycle(self, source: Source) -> list[Search]:
+        """Recherches prioritaires + une part des autres, à tour de rôle (searches_per_cycle).
+
+        Permet d'interroger souvent un site sensible sans multiplier les requêtes : les
+        recherches les plus rentables passent à chaque tournée, les autres en rotation.
+        """
+        searches = self.searches_for(source)
+        per_cycle = source.config.get("searches_per_cycle")
+        if not per_cycle:
+            return searches
+        priority = [s for s in searches if s.priority]
+        others = [s for s in searches if not s.priority]
+        if not others:
+            return priority
+        start = self._rotation.get(source.name, 0)
+        count = min(per_cycle, len(others))
+        chosen = [others[(start + i) % len(others)] for i in range(count)]
+        self._rotation[source.name] = (start + count) % len(others)
+        return priority + chosen
+
     def run_cycle(self) -> CycleStats:
         stats = CycleStats()
         cycle, self._cycle = self._cycle, self._cycle + 1
@@ -125,7 +146,7 @@ class Bot:
         sources = [source for source in self.sources
                    if cycle % max(1, source.config.get("every_n_cycles", 1)) == 0]
         for source in random.sample(sources, len(sources)):
-            source_searches = self.searches_for(source)
+            source_searches = self.searches_this_cycle(source)
             searches = random.sample(source_searches, len(source_searches))
             failures = 0
             for search in searches:

@@ -74,16 +74,17 @@ sources:
     limit: 35
     # Identifiant de catégorie Leboncoin optionnel (null = toutes catégories).
     category: null
-    # Leboncoin (DataDome) bloque vite : interrogé une tournée sur 3 (~15-20 min),
-    # avec moins de recherches, plus lentement, et des pauses plus longues si blocage.
-    every_n_cycles: 3
+    # Leboncoin (DataDome) bloque vite : peu de pages par tournée. Les recherches
+    # "priority" passent à chaque tournée (~5 min), les autres à tour de rôle
+    # (searches_per_cycle par tournée). Délais plus longs et pauses plus longues si blocage.
+    searches_per_cycle: 2
     http:
       min_delay: 8
       max_delay: 20
       block_cooldown_minutes: 30
       max_cooldown_minutes: 360
     searches:
-      - {query: "rtx", max_price: 700}
+      - {query: "rtx", max_price: 700, priority: true}
       - {query: "radeon rx", max_price: 700}
       - {query: "ryzen", max_price: 900}
       - {query: "intel core", max_price: 400}
