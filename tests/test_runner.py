@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from pc_bot.config import Search, Settings, load_default_config
-from pc_bot.http import BlockedError
+from pc_bot.http import BlockedError, HTTPStatusError
 from pc_bot.models import Listing
 from pc_bot.runner import Bot
 
@@ -113,6 +113,13 @@ def test_errors_do_not_stop_the_cycle(make_bot):
     source = FakeSource([RuntimeError("boom")])
     bot, _ = make_bot(source)
     assert bot.run_cycle().errors == 1
+
+
+def test_repeated_http_errors_skip_the_source(make_bot, settings):
+    settings.searches = [Search(f"q{i}") for i in range(10)]
+    source = FakeSource([HTTPStatusError(404, "https://x")] * 10)
+    bot, _ = make_bot(source)
+    assert bot.run_cycle().errors == 3
 
 
 @pytest.mark.parametrize(("hour", "asleep"), [(1, False), (2, True), (6, True), (7, False)])
