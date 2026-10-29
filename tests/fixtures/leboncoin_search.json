@@ -1,0 +1,30 @@
+{
+  "total": 2,
+  "ads": [
+    {
+      "list_id": 2876543210,
+      "first_publication_date": "2026-10-29 14:05:12",
+      "index_date": "2026-10-29 14:05:12",
+      "subject": "Kit Ryzen 5 5600 + MSI B550 + 16Go DDR4",
+      "body": "Kit testé et fonctionnel, facture disponible. Envoi possible.",
+      "category_id": "15",
+      "url": "https://www.leboncoin.fr/ad/informatique/2876543210",
+      "price": [140],
+      "price_cents": 14000,
+      "images": {
+        "thumb_url": "https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/thumb.jpg",
+        "urls_large": ["https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/large.jpg"]
+      },
+      "location": {"city": "Lyon", "zipcode": "69003"},
+      "owner": {"type": "private", "name": "Jean"}
+    },
+    {
+      "list_id": 2876543211,
+      "first_publication_date": "2026-10-29 13:00:00",
+      "subject": "RTX 3060 Ti",
+      "price_cents": 18500,
+      "images": {},
+      "owner": {"type": "pro", "name": "Boutique"}
+    }
+  ]
+}
