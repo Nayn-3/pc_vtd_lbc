@@ -1,0 +1,157 @@
+"""Ligne de commande : python -m pc_bot <commande>."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import statistics
+import sys
+from datetime import UTC, datetime, timedelta
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from .analyzer import Analyzer, euros, percent
+from .catalog import ComponentCatalog
+from .config import Settings, load_settings
+from .models import Category, Listing
+from .notifier import DiscordNotifier
+from .pricing import PriceEngine
+from .runner import build_bot
+from .storage import Storage
+
+# Annonces fictives utilisées par la commande test-discord.
+SAMPLES = {
+    Category.GPU: ("MSI RTX 3070 Gaming X Trio 8Go", 180),
+    Category.CPU: ("AMD Ryzen 7 5800X3D", 140),
+    Category.MOTHERBOARD: ("MSI MAG B650 Tomahawk WiFi", 70),
+    Category.RAM: ("Corsair Vengeance DDR5 32Go (2x16) 6000MHz", 100),
+    Category.SSD: ("Samsung 980 Pro SSD NVMe 2To", 80),
+    Category.PSU: ("Alimentation Corsair RM850x 80+ Gold", 55),
+    Category.KIT: ("Kit Ryzen 5 7600 + B650 + 32Go DDR5", 280),
+}
+
+
+def setup_logging(settings: Settings, verbose: bool) -> None:
+    handlers: list[logging.Handler] = [logging.StreamHandler(sys.stdout)]
+    log_file = settings.general.get("log_file")
+    if log_file:
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3,
+                                            encoding="utf-8"))
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)-7s %(name)s : %(message)s")
+    logging.getLogger("curl_cffi").setLevel(logging.WARNING)
+
+
+def _offline_analyzer(settings: Settings) -> Analyzer:
+    catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
+    engine = PriceEngine(Storage(":memory:"), settings.pricing["history_days"],
+                         settings.pricing["min_samples"])
+    return Analyzer(catalog, engine, settings.pricing, settings.general.get("include_full_pcs"))
+
+
+def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
+    bot = build_bot(settings)
+    if not bot.sources:
+        print("Aucune source activée dans la configuration.")
+        return 1
+    if not settings.webhooks:
+        logging.warning("Aucun webhook Discord configuré : les affaires seront seulement "
+                        "affichées dans la console.")
+    try:
+        if args.command == "once":
+            bot.run_cycle()
+        else:
+            names = ", ".join(s.name for s in bot.sources)
+            bot.notifier.status(f"✅ PC Bot démarré ({names}, {len(settings.searches)} "
+                                "recherches).")
+            bot.run_forever()
+    except KeyboardInterrupt:
+        logging.info("Arrêt demandé, à bientôt !")
+    finally:
+        bot.storage.close()
+    return 0
+
+
+def cmd_test_discord(settings: Settings, args: argparse.Namespace) -> int:
+    if not settings.webhooks:
+        print("Aucun webhook trouvé : remplis le fichier .env (voir .env.example).")
+        return 1
+    analyzer = _offline_analyzer(settings)
+    notifier = DiscordNotifier(settings.webhooks)
+    ok = True
+    for category, (title, price) in SAMPLES.items():
+        listing = Listing("vinted", f"test-{category.value}", f"[TEST] {title}", price,
+                          "https://www.vinted.fr", "Testé et fonctionnel, facture disponible.",
+                          published_at=datetime.now(UTC))
+        evaluation = analyzer.evaluate(listing)
+        if not evaluation.is_deal:
+            print(f"{category.label} : exemple non retenu ({evaluation.rejection})")
+            continue
+        sent = notifier.notify(evaluation)
+        ok &= sent
+        target = "salon dédié" if category.value in settings.webhooks else "salon par défaut"
+        print(f"{category.label} : {'envoyé' if sent else 'ÉCHEC'} ({target})")
+    return 0 if ok else 1
+
+
+def cmd_analyze(settings: Settings, args: argparse.Namespace) -> int:
+    storage = Storage(settings.general["database"])
+    engine = PriceEngine(storage, settings.pricing["history_days"],
+                         settings.pricing["min_samples"])
+    analyzer = Analyzer(ComponentCatalog.load(settings.pricing.get("overrides")), engine,
+                        settings.pricing, settings.general.get("include_full_pcs"))
+    listing = Listing("manuel", "0", args.title, args.price, "-", args.description or "")
+    ev = analyzer.evaluate(listing)
+    cls = ev.classification
+    print(f"Catégorie : {cls.category.label if cls.category else '-'}")
+    print(f"Composants : {cls.label or '-'}")
+    if ev.condition:
+        print(f"État : {ev.condition.label} {ev.condition.issues or ''}")
+    if ev.reference:
+        print(f"Référence : {euros(ev.reference.value)} ({ev.reference.source})")
+        print(f"Remise : {percent(ev.discount or 0)}")
+    print(f"Bonne affaire : {'OUI' if ev.is_deal else 'non'}"
+          + (f" ({ev.rejection})" if ev.rejection else ""))
+    for reason in ev.reasons:
+        print(f"  + {reason}")
+    for warning in ev.warnings:
+        print(f"  ! {warning}")
+    storage.close()
+    return 0
+
+
+def cmd_prices(settings: Settings, args: argparse.Namespace) -> int:
+    storage = Storage(settings.general["database"])
+    since = datetime.now(UTC) - timedelta(days=settings.pricing["history_days"])
+    models = storage.models_since(since)
+    if not models:
+        print("Pas encore d'historique : laisse tourner le bot quelques heures.")
+    for key, prices in sorted(models.items(), key=lambda item: -len(item[1])):
+        print(f"{key:32} {len(prices):4d} annonces  médiane {euros(statistics.median(prices)):>8}"
+              f"  min {euros(min(prices)):>8}")
+    storage.close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="pc_bot", description=__doc__)
+    parser.add_argument("-c", "--config", help="chemin du fichier YAML (config/config.yaml)")
+    parser.add_argument("-v", "--verbose", action="store_true", help="logs détaillés")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("run", help="surveille en continu (par défaut)")
+    sub.add_parser("once", help="lance une seule tournée de recherche")
+    sub.add_parser("test-discord", help="envoie une fiche d'exemple dans chaque salon")
+    analyze = sub.add_parser("analyze", help="analyse un titre d'annonce à la main")
+    analyze.add_argument("title")
+    analyze.add_argument("price", type=float)
+    analyze.add_argument("-d", "--description")
+    sub.add_parser("prices", help="affiche l'historique des prix observés")
+    args = parser.parse_args(argv)
+    args.command = args.command or "run"
+
+    settings = load_settings(args.config)
+    setup_logging(settings, args.verbose)
+    commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
+                "analyze": cmd_analyze, "prices": cmd_prices}
+    return commands[args.command](settings, args)
