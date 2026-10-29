@@ -78,8 +78,32 @@ def test_deal_is_notified_once(make_bot):
 def test_non_deals_and_old_listings_are_not_notified(make_bot):
     source = FakeSource([[listing("1", "RTX 3070", 245), listing("2", "RTX 3080", 200, 48)]])
     bot, notifier = make_bot(source)
-    bot.run_cycle()
+    stats = bot.run_cycle()
     assert notifier.sent == []
+    assert stats.deals == 1
+    assert stats.outcomes == {"trop anciennes": 1}
+    assert "1 trop anciennes" in stats.summary()
+
+
+def test_old_listing_with_price_drop_is_notified(make_bot):
+    source = FakeSource([[listing("1", "RTX 3070", 260, hours_ago=72)],
+                         [listing("1", "RTX 3070", 180, hours_ago=72)]])
+    bot, notifier = make_bot(source)
+    bot.run_cycle()
+    stats = bot.run_cycle()
+    assert stats.outcomes == {"envoyées": 1}
+    assert notifier.sent[0].reasons[0] == "Baisse de prix : 260 € → 180 €."
+
+
+def test_failed_discord_send_is_reported(make_bot):
+    class BrokenNotifier(FakeNotifier):
+        def notify(self, evaluation):
+            return False
+
+    source = FakeSource([[listing("1", "RTX 3070", 180)], [listing("1", "RTX 3070", 180)]])
+    bot, _ = make_bot(source)
+    bot.notifier = BrokenNotifier()
+    assert bot.run_cycle().outcomes == {"échecs d'envoi": 1}
 
 
 def test_price_drop_is_notified_again(make_bot):
