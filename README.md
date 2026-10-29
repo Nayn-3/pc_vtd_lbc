@@ -265,6 +265,21 @@ searches:                       # remplace entièrement la liste des recherches
   - {query: "b550", max_price: 150}
 ```
 
+### Liste de souhaits (achats pour toi)
+
+Pour un composant que tu veux acheter pour toi, peu importe la marge à la revente :
+
+```yaml
+watchlist:
+  - {query: "rtx 5070 ti", max_price: 750}
+```
+
+Le bot ajoute alors une recherche prioritaire sur chaque site et t'alerte (⭐) pour toute
+annonce fonctionnelle de ce modèle sous ton prix maximum, même au-dessus du budget ou du
+prix de référence. Les protections restent actives : annonces HS, réparables, arnaques,
+échanges et main propre sont écartées. Pour recevoir ces alertes dans un salon à part,
+renseigne `DISCORD_WEBHOOK_WATCH` dans `.env`.
+
 Réglages principaux :
 
 | Clé | Rôle | Défaut |
