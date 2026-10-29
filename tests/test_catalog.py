@@ -133,6 +133,8 @@ def test_secondary_component_mention_keeps_primary(catalog):
     ("title", "reason"),
     [
         ("Recherche RTX 3080", "recherche"),
+        ("Échange RTX 3080 Ti Aorus Master 12GB", "échange"),
+        ("RTX 3070 à échanger", "échange"),
         ("Backplate RTX 3080", "accessoire"),
         ("Boîte vide RTX 4090", "accessoire"),
         ("PC gamer Ryzen 5 RTX 3060", "PC complet"),

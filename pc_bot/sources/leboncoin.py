@@ -45,6 +45,9 @@ class LeboncoinSource(Source):
             ads = self._search_api(search)
         else:
             ads = self._search_html(search)
+        if self.config.get("shippable_only", True):
+            # Le filtre de l'URL n'est pas toujours appliqué par le site : on revérifie.
+            ads = [ad for ad in ads if is_shippable(ad)]
         return [listing for ad in ads if (listing := parse_ad(ad))]
 
     def build_payload(self, search: Search) -> dict[str, Any]:
@@ -119,6 +122,20 @@ def extract_ads_from_html(page: str) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+def ad_attributes(ad: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {a["key"]: a for a in ad.get("attributes") or [] if isinstance(a, dict) and "key" in a}
+
+
+def is_shippable(ad: dict[str, Any]) -> bool:
+    """Faux si l'annonce est en main propre uniquement (vrai si l'information manque)."""
+    attributes = ad_attributes(ad)
+    if "shippable" in attributes:
+        return str(attributes["shippable"].get("value")).lower() == "true"
+    if "shipping_type" in attributes:
+        return attributes["shipping_type"].get("value") != "face_to_face"
+    return True
+
+
 def _parse_date(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -140,6 +157,7 @@ def parse_ad(ad: dict[str, Any]) -> Listing | None:
     location = ad.get("location") or {}
     city = " ".join(filter(None, [location.get("city"), location.get("zipcode")]))
     owner = ad.get("owner") or {}
+    condition = ad_attributes(ad).get("condition") or {}
     return Listing(
         source="leboncoin",
         id=str(ad_id),
@@ -152,4 +170,5 @@ def parse_ad(ad: dict[str, Any]) -> Listing | None:
         published_at=_parse_date(ad.get("first_publication_date") or ad.get("index_date")),
         seller=owner.get("name"),
         seller_is_pro=owner.get("type") == "pro",
+        condition=condition.get("value_label"),
     )

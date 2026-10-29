@@ -4,7 +4,12 @@ from datetime import UTC, datetime
 from fakes import FakeClient, FakeResponse, fixture_text
 
 from pc_bot.config import Search
-from pc_bot.sources.leboncoin import LeboncoinSource, extract_ads_from_html, parse_ad
+from pc_bot.sources.leboncoin import (
+    LeboncoinSource,
+    extract_ads_from_html,
+    is_shippable,
+    parse_ad,
+)
 
 DATA = json.loads(fixture_text("leboncoin_search.json"))
 
@@ -16,6 +21,7 @@ def test_parse_ad():
     assert listing.location == "Lyon 69003"
     assert listing.image_url.endswith("large.jpg")
     assert "facture" in listing.description
+    assert listing.condition == "Très bon état"
     assert listing.published_at.astimezone(UTC) == datetime(2026, 10, 29, 13, 5, 12, tzinfo=UTC)
 
 
@@ -54,7 +60,7 @@ def test_html_mode_reads_next_data():
             + "</script></html>")
     client = FakeClient({"/recherche?": FakeResponse(text=page)})
     source = LeboncoinSource(client, {})
-    assert len(source.search(Search("b550", max_price=200))) == 2
+    assert len(source.search(Search("b550", max_price=200))) == 2  # main propre exclue
     url = client.calls[-1][1]
     assert "shippable=1" in url and "price=5-200" in url and "text=b550" in url
     assert "search_in=subject" in url
@@ -64,8 +70,22 @@ def test_html_fallback_finds_ads_anywhere():
     page = ('<script id="__NEXT_DATA__" type="application/json">'
             + json.dumps({"props": {"pageProps": {"other": {"list": DATA["ads"]}}}})
             + "</script>")
-    assert [ad["list_id"] for ad in extract_ads_from_html(page)] == [2876543210, 2876543211]
+    ids = [ad["list_id"] for ad in extract_ads_from_html(page)]
+    assert ids == [2876543210, 2876543211, 3297661737]
 
 
 def test_html_without_data_returns_nothing():
     assert extract_ads_from_html("<html></html>") == []
+
+
+def test_face_to_face_only_ads_are_filtered():
+    assert is_shippable(DATA["ads"][0])
+    assert is_shippable(DATA["ads"][1])  # information absente : conservée
+    assert not is_shippable(DATA["ads"][2])
+    assert not is_shippable({"attributes": [{"key": "shipping_type", "value": "face_to_face"}]})
+
+
+def test_hand_delivery_kept_when_filter_disabled():
+    client = FakeClient({"api.leboncoin.fr": FakeResponse(DATA)})
+    source = LeboncoinSource(client, {"mode": "api", "shippable_only": False})
+    assert len(source.search(Search("rtx"))) == 3

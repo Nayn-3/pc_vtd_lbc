@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .catalog import ComponentCatalog
 from .condition import analyze_condition
 from .models import Category, ConditionStatus, Evaluation, Listing
 from .pricing import PriceEngine
+from .text import normalize
 
 MIN_PRICE = 5
+# Annonces dont la description indique un échange plutôt qu'une vente.
+EXCHANGE_ONLY = re.compile(
+    r"\b(?:echange uniquement|uniquement (?:en |a l )?echange|pas de vente|troc uniquement"
+    r"|j echange\b[^.]{0,80}\bcontre)\b"
+)
 
 
 def euros(value: float) -> str:
@@ -37,6 +44,10 @@ class Analyzer:
             return evaluation
         if listing.price < MIN_PRICE:
             evaluation.rejection = "prix symbolique"
+            return evaluation
+
+        if EXCHANGE_ONLY.search(normalize(listing.description)):
+            evaluation.rejection = "échange proposé, pas une vente"
             return evaluation
 
         condition = analyze_condition(listing)
