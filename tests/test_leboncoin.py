@@ -40,7 +40,7 @@ def test_api_payload_filters_shipping_and_title():
 
 def test_api_search():
     client = FakeClient({"api.leboncoin.fr": FakeResponse(DATA)})
-    listings = LeboncoinSource(client, {}).search(Search("ryzen"))
+    listings = LeboncoinSource(client, {"mode": "api"}).search(Search("ryzen"))
     assert [listing.id for listing in listings] == ["2876543210", "2876543211"]
     method, url, kwargs = client.calls[-1]
     assert method == "POST"
@@ -53,10 +53,17 @@ def test_html_mode_reads_next_data():
             + json.dumps({"props": {"pageProps": {"searchData": DATA}}})
             + "</script></html>")
     client = FakeClient({"/recherche?": FakeResponse(text=page)})
-    source = LeboncoinSource(client, {"mode": "html"})
+    source = LeboncoinSource(client, {})
     assert len(source.search(Search("b550", max_price=200))) == 2
     url = client.calls[-1][1]
     assert "shippable=1" in url and "price=5-200" in url and "text=b550" in url
+
+
+def test_html_fallback_finds_ads_anywhere():
+    page = ('<script id="__NEXT_DATA__" type="application/json">'
+            + json.dumps({"props": {"pageProps": {"other": {"list": DATA["ads"]}}}})
+            + "</script>")
+    assert [ad["list_id"] for ad in extract_ads_from_html(page)] == [2876543210, 2876543211]
 
 
 def test_html_without_data_returns_nothing():

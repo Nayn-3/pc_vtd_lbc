@@ -1,10 +1,9 @@
-"""Connecteur Leboncoin (API de recherche du site, ou page de résultats en secours)."""
+"""Connecteur Leboncoin : page de résultats du site (par défaut) ou API de recherche."""
 
 from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from datetime import datetime
 from typing import Any
@@ -14,6 +13,7 @@ from zoneinfo import ZoneInfo
 from ..config import Search
 from ..models import Listing
 from .base import Source, to_float
+from .embedded import collect, next_data
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,6 @@ API_URL = "https://api.leboncoin.fr/finder/search"
 API_KEY = "ba0c2dad52b3ec"
 PARIS = ZoneInfo("Europe/Paris")
 SESSION_MAX_AGE = 45 * 60
-NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
 
 class LeboncoinSource(Source):
@@ -42,10 +41,10 @@ class LeboncoinSource(Source):
 
     def search(self, search: Search) -> list[Listing]:
         self._ensure_session()
-        if self.config.get("mode", "api") == "html":
-            ads = self._search_html(search)
-        else:
+        if self.config.get("mode", "html") == "api":
             ads = self._search_api(search)
+        else:
+            ads = self._search_html(search)
         return [listing for ad in ads if (listing := parse_ad(ad))]
 
     def build_payload(self, search: Search) -> dict[str, Any]:
@@ -97,18 +96,25 @@ class LeboncoinSource(Source):
         return f"{SITE}/recherche?{urlencode(params)}"
 
     def _search_html(self, search: Search) -> list[dict[str, Any]]:
-        page = self.client.get(self.build_search_url(search), headers={"Accept": "text/html"})
-        return extract_ads_from_html(page.text)
+        page = self.client.get(self.build_search_url(search),
+                               headers={"Accept": "text/html", "Referer": f"{SITE}/"})
+        ads = extract_ads_from_html(page.text)
+        if not ads:
+            log.warning("leboncoin : aucune annonce trouvée dans la page pour « %s »",
+                        search.query)
+        return ads
 
 
 def extract_ads_from_html(page: str) -> list[dict[str, Any]]:
-    match = NEXT_DATA.search(page)
-    if not match:
-        log.warning("leboncoin : données de recherche introuvables dans la page")
+    data = next_data(page)
+    if data is None:
         return []
-    data = json.loads(match.group(1))
     search_data = data.get("props", {}).get("pageProps", {}).get("searchData") or {}
-    return search_data.get("ads") or []
+    if search_data.get("ads"):
+        return search_data["ads"]
+    # Structure de page différente : on cherche toute annonce ayant un identifiant et un titre.
+    found = collect(iter([data]), lambda ad: "list_id" in ad and "subject" in ad, "list_id")
+    return list(found.values())
 
 
 def _parse_date(value: str | None) -> datetime | None:
