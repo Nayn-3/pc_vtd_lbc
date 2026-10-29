@@ -117,6 +117,28 @@ pip install -r requirements.txt
 
 ## 2 bis. Installation sur macOS
 
+### Méthode rapide (recommandée)
+
+Dans le Terminal, depuis le dossier du projet :
+
+```bash
+./installer.sh
+```
+
+Le script vérifie Python, crée l'environnement `.venv`, installe les dépendances, crée le
+fichier `.env` (et l'ouvre dans TextEdit) puis propose un test Discord. Il conserve ton
+`.env` et ton historique : relance-le après chaque mise à jour du projet. Ensuite :
+
+```bash
+./lancer.sh
+```
+
+`./lancer.sh` démarre le bot en empêchant la mise en veille, et accepte les mêmes options
+que `python -m pc_bot` (`./lancer.sh -v`, `./lancer.sh once`, `./lancer.sh prices`...).
+Si macOS répond « permission denied », lance `bash installer.sh` ou `bash lancer.sh`.
+
+### Méthode manuelle
+
 Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
 
 1. **Python 3.11 ou plus récent** : le `python3` fourni par macOS est souvent trop ancien.
