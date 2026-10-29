@@ -220,6 +220,26 @@ def test_desktop_pc_is_a_full_pc(catalog):
     assert catalog.classify("Mini PC Ryzen 7 8845HS 32 Go DDR5").category is None
 
 
+@pytest.mark.parametrize(
+    "title",
+    [
+        "SSD Nvme 980 Evo-M.2 2280 PCIe – 4 To",  # annonce réelle du 29/10/2026
+        "SSD NVMe M.2 4To neuf PS5",
+        "Samsung 990 Evo Pro 2To",
+    ],
+)
+def test_likely_fake_ssds_are_rejected(catalog, title):
+    result = catalog.classify(title)
+    assert result.category is None
+    assert "faux" in result.rejection
+
+
+def test_genuine_ssds_are_kept(catalog):
+    assert keys(catalog.classify("Samsung 990 Pro 4To NVMe")) == ["ssd:nvme-4000"]
+    assert keys(catalog.classify("WD Black SN850X 2To")) == ["ssd:nvme-2000"]
+    assert keys(catalog.classify("SSD NVMe 1To")) == ["ssd:nvme-1000"]
+
+
 def test_kit_ram_type_is_inferred_from_platform(catalog):
     result = catalog.classify(
         "Kit AM4 : 5800x + B550-F ASUS Strix + 16go 3600 MHz Corsair vengeance RS")

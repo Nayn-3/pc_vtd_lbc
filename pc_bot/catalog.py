@@ -79,8 +79,12 @@ RAM_SIZE = re.compile(r"\b(\d{1,3})\s*(?:go|gb)\b")
 RAM_SPEED = re.compile(r"\b(\d{4})\s*mhz\b|\bddr[45]\s*(\d{4})\b")
 VALID_RAM_SIZES = {16, 24, 32, 48, 64, 96, 128}
 
-SSD_WORD = re.compile(r"\b(ssd|nvme)\b")
+SSD_WORD = re.compile(
+    r"\b(ssd|nvme|9[789]0 ?(?:evo|pro)(?: plus)?|870 evo|sn\d{3}x?|mp[67]00|kc3000|fury renegade"
+    r"|firecuda \d{3}|t[57]00|p[35] plus|p41|nv[123]|s[a-z]?\d{3} pro)\b"
+)
 SSD_NVME = re.compile(r"\b(nvme|m 2|pcie|gen\s*[345])\b")
+SSD_SATA_HINT = re.compile(r"\b(sata|2 5|870 evo|860 evo|mx500|bx500)\b")
 SSD_EXCLUDE = re.compile(r"\b(externe|usb|portable)\b")
 SIZE_TB = re.compile(r"\b(\d{1,2})\s*(?:to|tb)\b")
 SIZE_GB = re.compile(r"\b(\d{3,4})\s*(?:go|gb)\b")
@@ -290,11 +294,24 @@ class ComponentCatalog:
         if not sizes:
             return []
         capacity = max(sizes)
-        kind = "nvme" if SSD_NVME.search(text) and "sata" not in text.split() else "sata"
+        sata = "sata" in text.split() or re.search(r"\b(?:870|860) evo\b", text)
+        kind = "nvme" if not sata and (SSD_NVME.search(text) or not SSD_SATA_HINT.search(text)) \
+            else "sata"
         size_label = f"{capacity // 1000} To" if capacity >= 1000 else f"{capacity} Go"
         price = cfg["price_per_tb"][kind] * max(capacity, 500) / 1000
         return [self._component(Category.SSD, f"{kind}-{capacity}",
                                 f"SSD {'NVMe' if kind == 'nvme' else 'SATA'} {size_label}", price)]
+
+    def ssd_fake_risk(self, text: str, capacity_gb: int) -> str | None:
+        """Raison de rejet si le SSD ressemble à un faux à capacité truquée."""
+        cfg = self.data["ssd"]
+        fake = re.search(r"\b(" + "|".join(map(re.escape, cfg["fake_models"])) + r")\b", text)
+        if fake:
+            return f"modèle « {fake.group(1)} » inexistant : probable faux SSD"
+        brand = re.search(r"\b(" + "|".join(map(re.escape, cfg["brands"])) + r")\b", text)
+        if not brand and capacity_gb >= cfg["fake_risk_min_gb"]:
+            return "SSD grande capacité sans marque : risque de faux à capacité truquée"
+        return None
 
     def find_psus(self, text: str) -> list[Component]:
         cfg = self.data["psu"]
@@ -379,6 +396,11 @@ class ComponentCatalog:
         if MULTIPLE_UNITS.search(text) and Category.RAM not in found:
             return Classification(None, rejection="lot de plusieurs exemplaires")
         primary = next(category for category in CATEGORY_PRIORITY if category in found)
+        if primary is Category.SSD:
+            capacity = int(found[primary][0].key.rsplit("-", 1)[1])
+            risk = self.ssd_fake_risk(text, capacity)
+            if risk:
+                return Classification(None, rejection=risk)
         if len(found[primary]) > 1:
             return Classification(None, rejection="plusieurs modèles cités dans le titre")
         return Classification(primary, found[primary])
