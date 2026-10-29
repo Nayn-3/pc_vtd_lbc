@@ -1,0 +1,42 @@
+import pytest
+
+from pc_bot.cli import SAMPLES, _offline_analyzer, main
+from pc_bot.config import load_settings
+from pc_bot.models import Listing
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    for name in list(__import__("os").environ):
+        if name.startswith("DISCORD_WEBHOOK_"):
+            monkeypatch.delenv(name)
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"general:\n  database: {tmp_path / 'db.sqlite'}\n  log_file: null\n", encoding="utf-8"
+    )
+    return str(path)
+
+
+def test_samples_are_all_deals(config):
+    analyzer = _offline_analyzer(load_settings(config, env_file=None))
+    for category, (title, price) in SAMPLES.items():
+        evaluation = analyzer.evaluate(Listing("t", "1", title, price, "-", "Testé et fonctionnel"))
+        assert evaluation.is_deal, (category, evaluation.rejection)
+        assert evaluation.classification.category is category
+
+
+def test_analyze_command(config, capsys):
+    assert main(["-c", config, "analyze", "RTX 3070 pins tordus", "150"]) == 0
+    out = capsys.readouterr().out
+    assert "Carte graphique" in out
+    assert "Défaut réparable" in out
+
+
+def test_prices_without_history(config, capsys):
+    assert main(["-c", config, "prices"]) == 0
+    assert "Pas encore d'historique" in capsys.readouterr().out
+
+
+def test_test_discord_requires_webhooks(config, capsys, monkeypatch):
+    monkeypatch.chdir(config.rsplit("/", 1)[0])
+    assert main(["-c", config, "test-discord"]) == 1
