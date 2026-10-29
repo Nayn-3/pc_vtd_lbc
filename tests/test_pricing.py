@@ -69,3 +69,28 @@ def test_to_float_handles_french_prices():
     assert to_float({"amount": "180.0"}) == 180
     assert to_float([140]) == 140
     assert to_float("gratuit") is None
+
+
+def test_stale_observations_are_detected(storage):
+    from pc_bot.catalog import ComponentCatalog
+    from pc_bot.pricing import stale_observations
+
+    rows = [
+        ("vinted:1", "RTX 3070 Gaming X Trio", 300, "gpu:rtx 3070"),
+        ("vinted:2", "Hp 15 pouces ssd de 128 go et 8 go ddr4", 110, "ram:ddr4-128"),
+        ("vinted:3", "Gaming PC Ryzen 5 5600 RX 7600", 750, "gpu:rx 7600"),
+        ("vinted:4", "RTX 3060 Ti pins tordus", 150, "gpu:rtx 3060 ti"),
+        ("vinted:5", "Lot de 4 barrettes DDR4 3000Mhz soit 32 Go", 120, "ram:ddr4-128"),
+    ]
+    for uid, title, price, key in rows:
+        storage.save_listing(Listing(*uid.split(":"), title, price, "-"), None)
+        storage.record_price(uid, key, price)
+    stale = stale_observations(storage, ComponentCatalog.load())
+    actions = {row[0]: row[5] for row in stale}
+    assert actions == {"vinted:2": None, "vinted:3": None, "vinted:4": None,
+                       "vinted:5": "ram:ddr4-32"}
+    since = datetime.now(UTC) - timedelta(days=1)
+    storage.delete_observation("vinted:2", "ram:ddr4-128")
+    storage.rekey_observation("vinted:5", "ram:ddr4-128", "ram:ddr4-32")
+    assert storage.prices_since("ram:ddr4-128", since) == []
+    assert storage.prices_since("ram:ddr4-32", since) == [120]

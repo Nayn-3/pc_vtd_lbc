@@ -32,10 +32,19 @@ LAPTOP = re.compile(
     r"|chromebook|ultrabook|matebook|surface (?:pro|go|laptop)|tablette|\d{2}(?: \d)? pouces)\b"
 )
 FULL_PC = re.compile(
-    r"\b(pc gamer|pc gaming|pc complet|pc fixe|unite centrale|tour gamer|tour gaming|tour pc"
-    r"|config complete|configuration complete|ordinateur (?:gamer|gaming|fixe|complet|de bureau)"
-    r"|mini pc|pc de bureau|gaming pc|pc fisso|pc fijo|pc sobremesa|tout en un|all in one"
-    r"|windows 1[01])\b"
+    r"\b(pc gamer|pc gaming|pc complet|unite centrale|tour gamer|tour gaming|tour pc"
+    r"|config complete|configuration complete|ordinateur (?:gamer|gaming|complet)"
+    r"|gaming pc|desktop pc|tout en un|all in one)\b"
+)
+# Mots qui désignent aussi l'usage d'un composant ("RAM pour PC de bureau", "SSD + Windows 11") :
+# ils ne signalent un PC complet que si le titre ne commence pas par le composant.
+FULL_PC_WEAK = re.compile(
+    r"\b(pc fixe|pc de bureau|ordinateur (?:fixe|de bureau)|mini pc|pc fisso|pc fijo"
+    r"|pc sobremesa|windows 1[01])\b"
+)
+COMPONENT_FIRST = re.compile(
+    r"^(?:\W*(?:kit|lot)\s+(?:de\s+\d+\s+)?)?(?:ram|memoire|memoria|barrettes?|ssd|disque|nvme"
+    r"|alimentation|alim|processeur|cpu|carte graphique|carte mere)\b"
 )
 KIT_WORDS = re.compile(r"\b(kit|pack|lot|bundle|combo|ensemble)\b")
 MULTIPLE_UNITS = re.compile(r"\blot de ([2-9])\b|\b([2-9])\s*x\s*(?:rtx|rx|gtx)\b")
@@ -341,7 +350,10 @@ class ComponentCatalog:
             return Classification(None, rejection="accessoire ou emballage seul")
         if LAPTOP.search(text):
             return Classification(None, rejection="matériel pour PC portable")
-        if FULL_PC.search(text) and not include_full_pcs:
+        full_pc = FULL_PC.search(text) or (
+            FULL_PC_WEAK.search(text) and not COMPONENT_FIRST.search(text)
+        )
+        if full_pc and not include_full_pcs:
             return Classification(None, rejection="PC complet")
 
         found = {category: detect(text) for category, detect in self.detectors}

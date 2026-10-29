@@ -203,6 +203,23 @@ def test_real_false_positives_are_rejected(catalog, title):
     assert catalog.classify(title).category is None
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Memoria Ram RGB white 16 GB DDR4 3600 MHz pc sobremesa", "ram:ddr4-16"),
+        ("RAM DDR4 64Go (4x16Go) 2400 MHz PC de bureau UDIMM", "ram:ddr4-64"),
+        ("SSD / 1 To / NVME / Windows 11 pro / Excellent état", "ssd:nvme-1000"),
+    ],
+)
+def test_desktop_usage_words_do_not_mean_full_pc(catalog, title, expected):
+    assert keys(catalog.classify(title)) == [expected]
+
+
+def test_desktop_pc_is_a_full_pc(catalog):
+    assert catalog.classify("Desktop PC - Intel i7, 64gb DDR4 RAM, Gtx 1080").category is None
+    assert catalog.classify("Mini PC Ryzen 7 8845HS 32 Go DDR5").category is None
+
+
 def test_kit_ram_type_is_inferred_from_platform(catalog):
     result = catalog.classify(
         "Kit AM4 : 5800x + B550-F ASUS Strix + 16go 3600 MHz Corsair vengeance RS")

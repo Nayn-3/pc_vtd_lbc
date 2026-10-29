@@ -276,6 +276,7 @@ Toutes les commandes se lancent depuis le dossier du projet, environnement activ
 | `python -m pc_bot analyze "RTX 3070 pins tordus" 150` | montre comment le bot juge une annonce |
 | `python -m pc_bot prices` | prix médians observés par modèle |
 | `python -m pc_bot -v once` | tournée avec logs détaillés (raison de chaque rejet) |
+| `python -m pc_bot clean-history -n` | montre les prix mal classés par d'anciennes versions (sans `-n` : les corrige) |
 | `python -m pc_bot diagnose` | teste l'accès à Vinted et Leboncoin et la lecture des annonces |
 
 Les logs sont aussi écrits dans `logs/pc_bot.log`, et l'historique des prix dans
