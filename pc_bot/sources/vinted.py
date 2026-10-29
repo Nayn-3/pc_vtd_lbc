@@ -8,6 +8,7 @@ import re
 import time
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlencode
 
 from ..config import Search
 from ..http import HTTPStatusError
@@ -63,7 +64,8 @@ class VintedSource(Source):
         }
         if search.max_price:
             params["price_to"] = int(search.max_price)
-        referer = f"{self.base_url}/catalog?search_text={search.query.replace(' ', '+')}"
+        # Les en-têtes HTTP doivent rester en ASCII : la requête est encodée ("carte mère").
+        referer = f"{self.base_url}/catalog?{urlencode({'search_text': search.query})}"
         data = self._api_get("/api/v2/catalog/items", params, referer)
         listings = []
         for item in data.get("items", []):
