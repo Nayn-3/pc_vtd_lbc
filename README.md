@@ -14,7 +14,7 @@ réparable éventuel et points de vigilance.
 ## Sommaire
 
 1. [Comment le bot repère une bonne affaire](#1-comment-le-bot-repère-une-bonne-affaire)
-2. [Installation sur Windows](#2-installation-sur-windows)
+2. [Installation sur Windows](#2-installation-sur-windows) ou [sur macOS](#2-bis-installation-sur-macos)
 3. [Créer le serveur Discord et les webhooks](#3-créer-le-serveur-discord-et-les-webhooks)
 4. [Configuration](#4-configuration)
 5. [Utilisation](#5-utilisation)
@@ -115,6 +115,63 @@ pip install -r requirements.txt
 
 ---
 
+## 2 bis. Installation sur macOS
+
+Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
+
+1. **Python 3.11 ou plus récent** : le `python3` fourni par macOS est souvent trop ancien.
+   Vérifie avec `python3 --version`. Si besoin, installe Python depuis
+   <https://www.python.org/downloads/macos/>, ou avec [Homebrew](https://brew.sh) :
+
+   ```bash
+   brew install python@3.12
+   ```
+
+2. Ouvre le **Terminal** dans le dossier du projet extrait, par exemple :
+
+   ```bash
+   cd ~/Downloads/PC_bot
+   ```
+
+3. Crée l'environnement et installe les dépendances :
+
+   ```bash
+   python3 -m venv .venv
+   ```
+
+   ```bash
+   source .venv/bin/activate
+   ```
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. Pour les étapes suivantes, utilise `cp` au lieu de `copy`, et des `/` au lieu des `\`
+   dans les chemins :
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```bash
+   open -e .env
+   ```
+
+   (`open -e` ouvre le fichier dans TextEdit.) Une fois l'environnement activé,
+   `python -m pc_bot ...` fonctionne comme sous Windows.
+
+5. **Empêcher le Mac de se mettre en veille** pendant que le bot tourne. Sinon, il
+   s'arrête dès que l'écran se verrouille :
+
+   ```bash
+   caffeinate -i python -m pc_bot
+   ```
+
+   Le capot doit rester ouvert, ou le Mac branché sur secteur avec un écran externe.
+
+---
+
 ## 3. Créer le serveur Discord et les webhooks
 
 1. Dans Discord, clique sur **+** (à gauche) → **Créer le mien** → **Pour moi et mes
@@ -123,7 +180,7 @@ pip install -r requirements.txt
    `#ram`, `#ssd`, `#alim`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
 3. Pour chaque salon : ⚙️ **Modifier le salon → Intégrations → Webhooks → Nouveau
    webhook → Copier l'URL du webhook**.
-4. Copie `.env.example` en `.env` :
+4. Copie `.env.example` en `.env` (sur macOS : `cp .env.example .env`) :
 
    ```bash
    copy .env.example .env
@@ -159,7 +216,7 @@ pip install -r requirements.txt
 
 Tous les réglages par défaut sont dans
 [`pc_bot/data/default_config.yaml`](pc_bot/data/default_config.yaml), avec des
-commentaires. Pour les changer, copie l'exemple :
+commentaires. Pour les changer, copie l'exemple (sur macOS : `cp config/config.example.yaml config/config.yaml`) :
 
 ```bash
 copy config\config.example.yaml config\config.yaml
@@ -321,7 +378,7 @@ Organisation du code :
 **Git** : chaque fonctionnalité est développée sur sa propre branche (`feature/...`,
 `fix/...`, `ci/...`, `docs/...`), avec des commits au format *Conventional Commits*
 (`feat:`, `fix:`, `test:`, `docs:`…), puis fusionnée avec `--no-ff` pour garder
-l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux et Windows
+l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux, macOS et Windows
 à chaque push.
 
 ---
@@ -330,7 +387,8 @@ l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux e
 
 | Problème | Solution |
 | --- | --- |
-| `python` n'est pas reconnu | réinstalle Python en cochant « Add to PATH » |
+| `python` n'est pas reconnu | Windows : réinstalle Python en cochant « Add to PATH ». macOS : utilise `python3` pour créer l'environnement, puis active-le |
+| Le bot s'arrête sur Mac | le Mac s'est mis en veille : lance-le avec `caffeinate -i python -m pc_bot` |
 | Aucune notification | lance `python -m pc_bot test-discord`, puis `python -m pc_bot -v once` pour voir les rejets |
 | « bloqué (HTTP 403) » dans les logs | normal de temps en temps : le bot fait une pause. Si c'est permanent, augmente les délais ou utilise un proxy |
 | Leboncoin ne renvoie plus rien | essaie `sources.leboncoin.mode: html` : le format de l'API a peut-être changé |
