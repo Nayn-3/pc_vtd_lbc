@@ -66,8 +66,8 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         if discord_bot.start():
             bot.messenger = discord_bot.send_alert
         else:
-            logging.error("Le bot Discord ne s'est pas connecté : commandes /souhait "
-                          "indisponibles (vérifie DISCORD_BOT_TOKEN).")
+            logging.error("Le bot Discord ne s'est pas connecté (voir l'erreur ci-dessus) : "
+                          "commandes /souhait indisponibles, la recherche continue.")
     if not bot.sources:
         print("Aucune source activée dans la configuration.")
         return 1

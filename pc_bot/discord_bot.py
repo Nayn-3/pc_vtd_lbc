@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 from collections.abc import Callable
 from typing import Any
 
+import certifi
 import discord
 from discord import app_commands
 
@@ -60,6 +62,9 @@ class DiscordBot:
         return self._ready.is_set()
 
     def _run(self) -> None:
+        # Le Python de python.org sous macOS n'a pas de certificats racine par défaut
+        # (CERTIFICATE_VERIFY_FAILED) : on utilise ceux de certifi.
+        os.environ.setdefault("SSL_CERT_FILE", certifi.where())
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
         # Connexions SQLite propres à ce thread.

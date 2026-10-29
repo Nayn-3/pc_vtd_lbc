@@ -42,3 +42,25 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     bot = DiscordBot(settings, lambda: "ok")
     names = {command.qualified_name for command in bot.tree.walk_commands()}
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "prix", "statut"} <= names
+
+
+def test_ssl_certificates_default_to_certifi(tmp_path, monkeypatch):
+    import certifi
+
+    from pc_bot.config import load_settings
+    from pc_bot.discord_bot import DiscordBot
+
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "x")
+    settings = load_settings(None, env_file=None)
+    settings.general["database"] = str(tmp_path / "db.sqlite")
+    bot = DiscordBot(settings, lambda: "ok")
+    monkeypatch.setattr(bot.client, "start", lambda token: _raise_os_error())
+    bot._run()
+    import os
+
+    assert os.environ["SSL_CERT_FILE"] == certifi.where()
+
+
+async def _raise_os_error():
+    raise OSError("hors ligne")
