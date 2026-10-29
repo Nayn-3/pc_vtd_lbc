@@ -62,6 +62,15 @@ def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> d
     return webhooks
 
 
+def parse_searches(raw: list[Any]) -> list[Search]:
+    return [
+        Search(query=s["query"], max_price=s.get("max_price"))
+        if isinstance(s, dict)
+        else Search(query=str(s))
+        for s in raw
+    ]
+
+
 def load_settings(path: Path | str | None = None, env_file: Path | str | None = ".env") -> Settings:
     if env_file:
         load_dotenv(env_file)
@@ -77,12 +86,7 @@ def load_settings(path: Path | str | None = None, env_file: Path | str | None = 
     http = dict(raw["http"])
     http["proxy"] = os.environ.get("PC_BOT_PROXY") or http.get("proxy")
 
-    searches = [
-        Search(query=s["query"], max_price=s.get("max_price"))
-        if isinstance(s, dict)
-        else Search(query=str(s))
-        for s in raw.get("searches", [])
-    ]
+    searches = parse_searches(raw.get("searches", []))
     return Settings(
         general=raw["general"],
         pricing=raw["pricing"],
