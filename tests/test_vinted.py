@@ -1,0 +1,66 @@
+import json
+from datetime import UTC, datetime
+
+from fakes import FakeClient, FakeResponse, fixture_text
+
+from pc_bot.config import Search
+from pc_bot.sources.vinted import VintedSource, extract_description, parse_item
+
+CATALOG = json.loads(fixture_text("vinted_catalog.json"))
+
+
+def test_parse_item_with_price_object():
+    listing = parse_item(CATALOG["items"][0])
+    assert listing.uid == "vinted:5123456789"
+    assert listing.price == 190
+    assert listing.buyer_total == 200.2
+    assert listing.condition == "Très bon état"
+    assert listing.image_url.endswith("full/1.jpeg")
+    assert listing.published_at == datetime.fromtimestamp(1793284800, UTC)
+    assert not listing.description_checked
+
+
+def test_parse_item_with_string_price_and_missing_photo():
+    listing = parse_item(CATALOG["items"][1])
+    assert listing.price == 70
+    assert listing.url == "https://www.vinted.fr/items/5123456790"
+    assert listing.seller_is_pro
+    assert listing.image_url is None
+
+
+def test_parse_item_without_price_is_skipped():
+    assert parse_item(CATALOG["items"][2]) is None
+
+
+def test_search_builds_query_and_parses_items():
+    client = FakeClient({"/api/v2/catalog/items": FakeResponse(CATALOG)})
+    source = VintedSource(client, {"per_page": 20})
+    listings = source.search(Search("rtx", max_price=700))
+    assert len(listings) == 2
+    homepage, api = client.calls
+    assert homepage[1] == "https://www.vinted.fr/"
+    params = api[2]["params"]
+    assert params["search_text"] == "rtx"
+    assert params["price_to"] == 700
+    assert params["order"] == "newest_first"
+    assert params["per_page"] == 20
+
+
+def test_expired_token_refreshes_session():
+    client = FakeClient({"/api/v2/catalog/items": [401, FakeResponse(CATALOG)]})
+    source = VintedSource(client, {})
+    assert len(source.search(Search("ryzen"))) == 2
+    assert client.resets == 1
+
+
+def test_enrich_reads_description_from_item_page():
+    page = '<meta property="og:description" content="Pins tordus, vendu en l&#39;état">'
+    client = FakeClient({"/items/5123456789": FakeResponse(text=page)})
+    listing = parse_item(CATALOG["items"][0])
+    VintedSource(client, {}).enrich(listing)
+    assert listing.description == "Pins tordus, vendu en l'état"
+    assert listing.description_checked
+
+
+def test_extract_description_handles_missing_meta():
+    assert extract_description("<html></html>") is None
