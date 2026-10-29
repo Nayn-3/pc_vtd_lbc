@@ -95,6 +95,14 @@ sources:
       - {query: "alimentation", max_price: 150}
       - {query: "kit am4", max_price: 900}
 
+# Liste de souhaits (achats pour toi) : toute annonce fonctionnelle du modèle sous le
+# prix maximum est signalée, même si ce n'est pas une affaire pour la revente. Chaque
+# souhait ajoute une recherche prioritaire sur chaque site. Alerte dans le salon
+# DISCORD_WEBHOOK_WATCH s'il est défini. Exemple :
+#   watchlist:
+#     - {query: "rtx 5070 ti", max_price: 750}
+watchlist: []
+
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
 # pour reconnaître le composant : une recherche large suffit.
 searches:

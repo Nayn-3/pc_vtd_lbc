@@ -183,3 +183,23 @@ def test_removed_vinted_item_is_not_notified(make_bot):
     bot, notifier = make_bot(source)
     bot.run_cycle()
     assert notifier.sent == []
+
+
+def test_watchlist_adds_priority_searches(make_bot, settings):
+    from pc_bot.config import WatchItem
+
+    settings.watchlist = [WatchItem("rtx 5070 ti", 750)]
+    source = FakeSource([])
+    source.config = {"searches_per_cycle": 1, "searches": ["a", "b"]}
+    bot, _ = make_bot(source)
+    queries = [s.query for s in bot.searches_this_cycle(source)]
+    assert queries == ["rtx 5070 ti", "a"]
+
+
+def test_watchlist_keys_resolve_models(settings):
+    from pc_bot.catalog import ComponentCatalog
+    from pc_bot.config import WatchItem
+    from pc_bot.runner import watchlist_keys
+
+    settings.watchlist = [WatchItem("rtx 5070 ti", 750), WatchItem("carte graphique", 300)]
+    assert watchlist_keys(ComponentCatalog.load(), settings) == {"gpu:rtx 5070 ti": 750}

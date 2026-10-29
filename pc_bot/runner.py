@@ -115,9 +115,12 @@ class Bot:
     # -- Tournées -----------------------------------------------------------------------
 
     def searches_for(self, source: Source) -> list[Search]:
-        """Recherches propres à la source si elle en définit, sinon la liste générale."""
+        """Recherches propres à la source (sinon générales) + liste de souhaits, prioritaire."""
         own = source.config.get("searches")
-        return parse_searches(own) if own else self.settings.searches
+        searches = parse_searches(own) if own else list(self.settings.searches)
+        searches += [Search(item.query, item.max_price, priority=True)
+                     for item in self.settings.watchlist]
+        return searches
 
     def searches_this_cycle(self, source: Source) -> list[Search]:
         """Recherches prioritaires + une part des autres, à tour de rôle (searches_per_cycle).
@@ -218,12 +221,26 @@ class Bot:
             self.sleep(delay)
 
 
+def watchlist_keys(catalog: ComponentCatalog, settings: Settings) -> dict[str, float]:
+    """Associe chaque souhait ("rtx 5070 ti") à la clé du modèle reconnu par le catalogue."""
+    keys = {}
+    for item in settings.watchlist:
+        classification = catalog.classify(item.query)
+        if len(classification.components) != 1:
+            log.warning("Liste de souhaits : « %s » ne désigne pas un modèle précis, ignoré",
+                        item.query)
+            continue
+        keys[classification.components[0].key] = item.max_price
+    return keys
+
+
 def build_bot(settings: Settings) -> Bot:
     storage = Storage(settings.general["database"])
     catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
     prices = PriceEngine(storage, settings.pricing["history_days"], settings.pricing["min_samples"])
     analyzer = Analyzer(catalog, prices, settings.pricing,
-                        settings.general.get("include_full_pcs", False))
+                        settings.general.get("include_full_pcs", False),
+                        watchlist_keys(catalog, settings))
     sources = []
     for name, config in settings.sources.items():
         if config.get("enabled", True) and name in SOURCE_TYPES:

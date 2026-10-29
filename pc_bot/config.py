@@ -24,6 +24,14 @@ class Search:
     priority: bool = False
 
 
+@dataclass(frozen=True)
+class WatchItem:
+    """Modèle recherché pour soi : toute annonce sous ``max_price`` est signalée."""
+
+    query: str
+    max_price: float
+
+
 @dataclass
 class Settings:
     general: dict[str, Any]
@@ -32,6 +40,7 @@ class Settings:
     sources: dict[str, dict[str, Any]]
     searches: list[Search]
     webhooks: dict[str, str] = field(default_factory=dict)
+    watchlist: list[WatchItem] = field(default_factory=list)
 
     def max_price(self, category: Category) -> float | None:
         return self.pricing.get("max_price", {}).get(category.value)
@@ -55,7 +64,7 @@ def load_default_config() -> dict[str, Any]:
 
 def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> dict[str, str]:
     environ = os.environ if environ is None else environ
-    names = [c.value for c in Category] + ["default"]
+    names = [c.value for c in Category] + ["watch", "default"]
     webhooks = {}
     for name in names:
         url = (environ.get(f"DISCORD_WEBHOOK_{name.upper()}") or "").strip()
@@ -97,4 +106,6 @@ def load_settings(path: Path | str | None = None, env_file: Path | str | None = 
         sources=raw["sources"],
         searches=searches,
         webhooks=read_webhooks(),
+        watchlist=[WatchItem(str(w["query"]), float(w["max_price"]))
+                   for w in raw.get("watchlist") or []],
     )

@@ -28,3 +28,11 @@ def test_load_settings_merges_user_file(tmp_path, monkeypatch):
 def test_webhooks_fallback_to_default():
     hooks = read_webhooks({"DISCORD_WEBHOOK_GPU": "https://g", "DISCORD_WEBHOOK_DEFAULT": "https://d"})
     assert hooks == {"gpu": "https://g", "default": "https://d"}
+
+
+def test_watchlist_is_parsed(tmp_path, monkeypatch):
+    monkeypatch.delenv("PC_BOT_PROXY", raising=False)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("watchlist:\n  - {query: rtx 5070 ti, max_price: 750}\n", encoding="utf-8")
+    settings = load_settings(cfg, env_file=None)
+    assert [(w.query, w.max_price) for w in settings.watchlist] == [("rtx 5070 ti", 750.0)]

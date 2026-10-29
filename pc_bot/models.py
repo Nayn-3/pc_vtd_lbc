@@ -132,6 +132,8 @@ class Evaluation:
     rejection: str | None = None
     reasons: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # Annonce d'un modèle de la liste de souhaits, sous le prix maximum choisi.
+    watch: bool = False
     # Suite donnée à une bonne affaire : "envoyée", "trop ancienne" ou "échec d'envoi".
     outcome: str | None = None
 

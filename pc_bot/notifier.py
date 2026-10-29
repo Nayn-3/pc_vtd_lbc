@@ -81,8 +81,8 @@ def build_embed(evaluation: Evaluation) -> dict[str, Any]:
         fields.append({"name": "⚠️ Points de vigilance", "value": _bullets(evaluation.warnings)})
 
     embed: dict[str, Any] = {
-        "title": _truncate(f"{EMOJIS[category]} {classification.label} — {euros(listing.price)}",
-                           256),
+        "title": _truncate(f"{'⭐ ' if evaluation.watch else ''}{EMOJIS[category]} "
+                           f"{classification.label} — {euros(listing.price)}", 256),
         "url": listing.url,
         "description": _truncate(f"**{listing.title}**", 4096),
         "color": _color(evaluation),
@@ -128,7 +128,8 @@ class DiscordNotifier:
         return False
 
     def notify(self, evaluation: Evaluation) -> bool:
-        url = self.webhook_for(evaluation.classification.category)
+        url = (evaluation.watch and self.webhooks.get("watch")) or self.webhook_for(
+            evaluation.classification.category)
         if not url:
             log.warning("Aucun webhook Discord configuré pour %s",
                         evaluation.classification.category)
