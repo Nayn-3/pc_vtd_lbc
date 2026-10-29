@@ -42,6 +42,9 @@ class Analyzer:
         if category is None:
             evaluation.rejection = classification.rejection
             return evaluation
+        if listing.unavailable:
+            evaluation.rejection = "annonce retirée ou indisponible"
+            return evaluation
         if listing.price < MIN_PRICE:
             evaluation.rejection = "prix symbolique"
             return evaluation

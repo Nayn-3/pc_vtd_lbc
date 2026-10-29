@@ -100,10 +100,20 @@ class VintedSource(Source):
             return
         try:
             page = self.client.get(listing.url, headers={"Accept": "text/html"})
-            description = extract_description(page.text)
         except HTTPStatusError as exc:
+            if exc.status in (404, 410):
+                listing.unavailable = True
             log.info("vinted : description indisponible pour %s (%s)", listing.uid, exc)
             return
+        # Une annonce supprimée (souvent une arnaque) redirige vers l'accueil : la
+        # description lue serait alors celle du site.
+        final_url = str(getattr(page, "url", "") or listing.url)
+        if f"/items/{listing.id}" not in final_url:
+            log.info("vinted : %s n'est plus disponible (redirigée vers %s)", listing.uid,
+                     final_url)
+            listing.unavailable = True
+            return
+        description = extract_description(page.text)
         if description:
             listing.description = description
             listing.description_checked = True

@@ -101,3 +101,28 @@ def test_html_search_is_the_default():
 def test_page_without_items_returns_nothing():
     client = FakeClient({"/catalog?": FakeResponse(text="<html></html>")})
     assert VintedSource(client, {}).search(Search("rtx")) == []
+
+
+class RedirectedResponse(FakeResponse):
+    def __init__(self, url, text=""):
+        super().__init__(text=text)
+        self.url = url
+
+
+def test_removed_item_redirecting_home_is_unavailable():
+    home = '<meta name="description" content="Vinted : achète et vends">'
+    client = FakeClient({"/items/5123456789": RedirectedResponse("https://www.vinted.fr/", home)})
+    listing = parse_item(CATALOG["items"][0])
+    VintedSource(client, {}).enrich(listing)
+    assert listing.unavailable
+    assert listing.description == ""
+
+
+def test_item_page_keeps_listing_available():
+    page = '<meta name="description" content="Très bon état">'
+    url = "https://www.vinted.fr/items/5123456789-carte-graphique"
+    client = FakeClient({"/items/5123456789": RedirectedResponse(url, page)})
+    listing = parse_item(CATALOG["items"][0])
+    VintedSource(client, {}).enrich(listing)
+    assert not listing.unavailable
+    assert listing.description == "Très bon état"
