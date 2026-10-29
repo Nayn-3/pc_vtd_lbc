@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "id": 5123456789,
+      "title": "Carte graphique MSI RTX 3070 Gaming X Trio",
+      "price": {"amount": "190.0", "currency_code": "EUR"},
+      "total_item_price": {"amount": "200.20", "currency_code": "EUR"},
+      "url": "https://www.vinted.fr/items/5123456789-carte-graphique-msi-rtx-3070",
+      "status": "Très bon état",
+      "is_visible": true,
+      "brand_title": "MSI",
+      "photo": {
+        "url": "https://images1.vinted.net/t/abc/f800/1.jpeg",
+        "full_size_url": "https://images1.vinted.net/t/abc/full/1.jpeg",
+        "high_resolution": {"id": "abc", "timestamp": 1793284800}
+      },
+      "user": {"id": 42, "login": "gamer42", "business": false}
+    },
+    {
+      "id": 5123456790,
+      "title": "Ryzen 5 5600X",
+      "price": "70.0",
+      "status": "Bon état",
+      "photo": null,
+      "user": {"login": "shop", "business": true}
+    },
+    {"id": 1, "title": "Sans prix"}
+  ]
+}
