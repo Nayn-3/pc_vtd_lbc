@@ -135,12 +135,21 @@ class DiscordBot:
         async def setup_hook() -> None:
             # Sur un serveur précis, les commandes apparaissent immédiatement ; en global,
             # Discord peut mettre jusqu'à une heure à les afficher.
-            if self.guild_id:
-                guild = discord.Object(id=self.guild_id)
-                self.tree.copy_global_to(guild=guild)
-                await self.tree.sync(guild=guild)
-            else:
-                await self.tree.sync()
+            try:
+                if self.guild_id:
+                    guild = discord.Object(id=self.guild_id)
+                    self.tree.copy_global_to(guild=guild)
+                    await self.tree.sync(guild=guild)
+                else:
+                    await self.tree.sync()
+            except discord.Forbidden:
+                # Le bot reste connecté (messages privés) même sans commandes.
+                log.error(
+                    "Discord refuse d'enregistrer les commandes sur le serveur %s (Missing "
+                    "Access). Réinvite le bot avec les scopes « bot » ET "
+                    "« applications.commands » (OAuth2 > URL Generator), et vérifie que "
+                    "DISCORD_GUILD_ID est l'identifiant du serveur (clic droit sur l'icône "
+                    "du serveur > Copier l'identifiant du serveur).", self.guild_id)
 
         @self.client.event
         async def on_ready() -> None:

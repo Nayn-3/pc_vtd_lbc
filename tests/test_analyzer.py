@@ -35,6 +35,15 @@ def test_defective_and_over_budget_are_rejected(analyzer):
     assert "budget" in analyzer.evaluate(listing("RTX 4090", 1000)).rejection
 
 
+def test_box_only_gpu_is_rejected(analyzer):
+    # Annonce réelle du 29/10/2026 (« scatola originale » = boîte d'origine).
+    title = "Scheda video zotac gaming ve force RTX5080 – Scatola originale"
+    assert "boîte seule" in analyzer.evaluate(listing(title, 350)).rejection
+    # Avec la boîte mais à un prix crédible : annonce normale.
+    ev = analyzer.evaluate(listing("RTX 3070 avec boîte d'origine", 190, uid="2"))
+    assert ev.is_deal
+
+
 def test_scam_price_is_rejected(analyzer):
     assert "anormalement bas" in analyzer.evaluate(listing("RTX 4080", 60)).rejection
 
