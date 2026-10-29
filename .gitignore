@@ -12,7 +12,7 @@ build/
 # Secrets et données locales
 .env
 config/config.yaml
-data/
-logs/
+/data/
+/logs/
 *.sqlite
 *.sqlite3
