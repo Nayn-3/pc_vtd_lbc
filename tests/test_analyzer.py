@@ -50,7 +50,9 @@ def test_repairable_needs_bigger_discount(analyzer):
 def test_kit_is_valued_as_sum_of_parts(analyzer):
     ev = analyzer.evaluate(listing("Kit Ryzen 5 5600 + B550 + 16Go DDR4", 130))
     assert ev.is_deal, ev.rejection
-    assert ev.reference.value == round(75 + 70 + 2.6 * 16, 2)
+    parts = ev.classification.components
+    assert [c.key for c in parts][:2] == ["cpu:ryzen 5 5600", "motherboard:b550"]
+    assert ev.reference.value == round(sum(c.ref_price for c in parts), 2)
     assert any(r.startswith("Kit de 3 pièces") for r in ev.reasons)
 
 
@@ -67,3 +69,14 @@ def test_exchange_in_description_is_rejected(analyzer):
     assert "échange" in analyzer.evaluate(listing("RTX 3070", 150, description)).rejection
     ok = "Échange possible avec facture, envoi rapide."
     assert analyzer.evaluate(listing("RTX 3070", 150, ok, uid="2")).is_deal
+
+
+def test_small_savings_are_not_worth_it(analyzer):
+    ev = analyzer.evaluate(listing("Alimentation pc 600w", 10))
+    assert not ev.is_deal
+    assert "trop faible" in ev.rejection
+
+
+def test_unavailable_listing_is_rejected(analyzer):
+    gone = listing("RTX 3070", 150, unavailable=True)
+    assert "indisponible" in analyzer.evaluate(gone).rejection

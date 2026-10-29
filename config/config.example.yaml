@@ -21,6 +21,8 @@ pricing:
   min_samples: 5
   # Remise minimale par rapport au prix de référence pour être une "bonne affaire".
   deal_threshold: 0.20
+  # Économie minimale en euros : en dessous, la revente ne vaut pas le déplacement.
+  min_savings: 15
   # Remise minimale exigée pour un composant avec un défaut réparable.
   repairable_threshold: 0.45
   # Sous ce ratio du prix de référence, l'annonce est jugée suspecte (arnaque, boîte vide...).
