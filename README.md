@@ -256,7 +256,7 @@ Réglages principaux :
 | `pricing.min_samples` / `history_days` | annonces nécessaires pour la médiane, fenêtre | 5 annonces / 30 jours |
 | `pricing.max_price.<catégorie>` | budget maximum par catégorie | voir le fichier |
 | `sources.<site>.enabled` | activer ou désactiver Vinted / Leboncoin | `true` |
-| `sources.leboncoin.mode` | `api` ou `html` (page de résultats) | `api` |
+| `sources.<site>.mode` | `html` (lit la page comme un navigateur) ou `api` | `html` |
 
 Pour connaître la clé d'un modèle (à utiliser dans `overrides`), lance la commande
 `analyze` de la section suivante, ou regarde le catalogue : les clés sont de la forme
@@ -276,6 +276,7 @@ Toutes les commandes se lancent depuis le dossier du projet, environnement activ
 | `python -m pc_bot analyze "RTX 3070 pins tordus" 150` | montre comment le bot juge une annonce |
 | `python -m pc_bot prices` | prix médians observés par modèle |
 | `python -m pc_bot -v once` | tournée avec logs détaillés (raison de chaque rejet) |
+| `python -m pc_bot diagnose` | teste l'accès à Vinted et Leboncoin et la lecture des annonces |
 
 Les logs sont aussi écrits dans `logs/pc_bot.log`, et l'historique des prix dans
 `data/pc_bot.sqlite`.
@@ -315,8 +316,7 @@ Conseils :
 - ne descends pas `interval_seconds` sous 180 s et n'ajoute pas trop de recherches.
   Environ 15 recherches toutes les 5 minutes, c'est raisonnable ;
 - sur un **VPS**, les adresses IP de datacenter sont souvent bloquées par Leboncoin :
-  prévois un **proxy résidentiel** (variable `PC_BOT_PROXY` dans `.env`), ou passe
-  `sources.leboncoin.mode` à `html` ;
+  prévois un **proxy résidentiel** (variable `PC_BOT_PROXY` dans `.env`) ;
 - reste en usage personnel et raisonnable : les conditions d'utilisation de Vinted et de
   Leboncoin encadrent la collecte automatisée.
 
@@ -391,7 +391,8 @@ l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux, 
 | Le bot s'arrête sur Mac | le Mac s'est mis en veille : lance-le avec `caffeinate -i python -m pc_bot` |
 | Aucune notification | lance `python -m pc_bot test-discord`, puis `python -m pc_bot -v once` pour voir les rejets |
 | « bloqué (HTTP 403) » dans les logs | normal de temps en temps : le bot fait une pause. Si c'est permanent, augmente les délais ou utilise un proxy |
-| Leboncoin ne renvoie plus rien | essaie `sources.leboncoin.mode: html` : le format de l'API a peut-être changé |
+| Une source ne renvoie plus rien | lance `python -m pc_bot diagnose` : il teste l'accès et la lecture des annonces avec plusieurs empreintes de navigateur |
+| Un site bloque avec l'empreinte par défaut | choisis celle qui passe dans le diagnostic, par exemple `sources: {leboncoin: {http: {impersonate: firefox}}}` |
 | Trop d'alertes | augmente `deal_threshold` ou baisse les `max_price` |
 | Un modèle a un prix de référence faux | corrige-le dans `pricing.overrides` |
 | Une annonce HS est passée | ajoute le motif dans `pc_bot/condition.py` (liste `FATAL`) avec un test |
