@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from .analyzer import Analyzer, euros
 from .catalog import ComponentCatalog
 from .config import Settings
-from .http import BlockedError, PoliteClient
+from .http import BlockedError, HTTPStatusError, PoliteClient
 from .models import Evaluation, Listing
 from .notifier import DiscordNotifier
 from .pricing import PriceEngine
@@ -24,6 +24,8 @@ from .storage import Storage
 log = logging.getLogger(__name__)
 
 SOURCE_TYPES: dict[str, type[Source]] = {"vinted": VintedSource, "leboncoin": LeboncoinSource}
+# Après autant d'erreurs HTTP d'affilée, une source est ignorée jusqu'à la tournée suivante.
+MAX_CONSECUTIVE_ERRORS = 3
 # Une annonce déjà notifiée est re-signalée si son prix baisse d'au moins 10 %.
 PRICE_DROP_RATIO = 0.9
 
@@ -97,16 +99,28 @@ class Bot:
         sources = random.sample(self.sources, len(self.sources))
         for source in sources:
             searches = random.sample(self.settings.searches, len(self.settings.searches))
+            failures = 0
             for search in searches:
                 try:
                     listings = source.search(search)
                 except BlockedError as exc:
                     self._on_blocked(source, exc)
                     break
-                except Exception:  # noqa: BLE001 - une recherche ratée ne doit pas tout arrêter
-                    log.exception("%s : échec de la recherche « %s »", source.name, search.query)
+                except Exception as exc:  # noqa: BLE001 - une recherche ratée ne doit pas tout arrêter
+                    if isinstance(exc, HTTPStatusError):
+                        log.error("%s : échec de la recherche « %s » (%s)", source.name,
+                                  search.query, exc)
+                    else:
+                        log.exception("%s : échec de la recherche « %s »", source.name,
+                                      search.query)
                     stats.errors += 1
+                    failures += 1
+                    if failures >= MAX_CONSECUTIVE_ERRORS:
+                        log.error("%s : trop d'erreurs, source ignorée jusqu'à la prochaine "
+                                  "tournée (lance « python -m pc_bot diagnose »)", source.name)
+                        break
                     continue
+                failures = 0
                 self._blocked.discard(source.name)
                 stats.fetched += len(listings)
                 for listing in listings:

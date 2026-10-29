@@ -64,3 +64,11 @@ def test_enrich_reads_description_from_item_page():
 
 def test_extract_description_handles_missing_meta():
     assert extract_description("<html></html>") is None
+
+
+def test_referer_header_stays_ascii():
+    client = FakeClient({"/api/v2/catalog/items": FakeResponse(CATALOG)})
+    VintedSource(client, {}).search(Search("carte mère"))
+    referer = client.calls[-1][2]["headers"]["Referer"]
+    assert referer.isascii()
+    assert "carte+m%C3%A8re" in referer
