@@ -241,15 +241,19 @@ class Bot:
                 failures = 0
                 self._blocked.discard(source.name)
                 stats.fetched += len(listings)
+                new = 0
                 for listing in listings:
                     evaluation = self.process(source, listing)
                     if evaluation is not None:
+                        new += 1
                         stats.analyzed += 1
                         stats.deals += evaluation.is_deal
                         if evaluation.outcome:
                             stats.outcomes[evaluation.outcome] += 1
                         if evaluation.watch_alerts:
                             stats.outcomes["alertes perso"] += evaluation.watch_alerts
+                log.info("%s « %s » : %d annonces, %d nouvelles", source.name, search.query,
+                         len(listings), new)
         log.info("%s", stats.summary())
         self.last_stats, self.last_cycle_at = stats, self.now()
         return stats
@@ -277,6 +281,8 @@ class Bot:
 
     def run_forever(self) -> None:
         general = self.settings.general
+        log.info("Recherche lancée sur %s : la première tournée prend 2 à 3 minutes "
+                 "(pauses volontaires entre les pages).", ", ".join(s.name for s in self.sources))
         while True:
             pause = self.seconds_until_awake()
             if pause:

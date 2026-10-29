@@ -63,11 +63,10 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         from .discord_bot import DiscordBot, describe_status
 
         discord_bot = DiscordBot(settings, lambda: describe_status(bot))
-        if discord_bot.start():
-            bot.messenger = discord_bot.send_alert
-        else:
-            logging.error("Le bot Discord ne s'est pas connecté (voir l'erreur ci-dessus) : "
-                          "commandes /souhait indisponibles, la recherche continue.")
+        # La connexion se termine en arrière-plan : la recherche démarre sans attendre.
+        discord_bot.start(timeout=0)
+        bot.messenger = discord_bot.send_alert
+        logging.info("Connexion du bot Discord en cours (en parallèle de la recherche)...")
     if not bot.sources:
         print("Aucune source activée dans la configuration.")
         return 1
