@@ -12,6 +12,7 @@ dependencies = [
     "curl_cffi>=0.7",
     "PyYAML>=6.0",
     "python-dotenv>=1.0",
+    "tzdata; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

@@ -62,6 +62,10 @@ sources:
     enabled: true
     # Uniquement les annonces avec livraison.
     shippable_only: true
+    # Cherche les mots-clés uniquement dans le titre (moins de bruit).
+    title_only: true
+    # "api" (rapide) ou "html" (lit la page de résultats comme un navigateur).
+    mode: api
     limit: 35
     # Identifiant de catégorie Leboncoin optionnel (null = toutes catégories).
     category: null
