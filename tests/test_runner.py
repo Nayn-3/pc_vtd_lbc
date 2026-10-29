@@ -159,6 +159,15 @@ def test_slow_source_runs_every_n_cycles(make_bot):
     assert sorted(calls) == ["b550", "b550", "ddr4", "ddr4"]  # tournées 1 et 4
 
 
+def test_priority_searches_run_every_cycle_and_others_rotate(make_bot):
+    source = FakeSource([])
+    source.config = {"searches_per_cycle": 2, "searches": [
+        {"query": "rtx", "priority": True}, "a", "b", "c"]}
+    bot, _ = make_bot(source)
+    rounds = [[s.query for s in bot.searches_this_cycle(source)] for _ in range(3)]
+    assert rounds == [["rtx", "a", "b"], ["rtx", "c", "a"], ["rtx", "b", "c"]]
+
+
 @pytest.mark.parametrize(("hour", "asleep"), [(1, False), (2, True), (6, True), (7, False)])
 def test_quiet_hours(make_bot, hour, asleep):
     bot, _ = make_bot(FakeSource([]), now=lambda: datetime(2026, 10, 29, hour, 30))

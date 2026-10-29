@@ -20,6 +20,8 @@ DEFAULT_CONFIG_PATH = Path("config/config.yaml")
 class Search:
     query: str
     max_price: float | None = None
+    # Recherche lancée à chaque tournée, même quand la source fait tourner les autres.
+    priority: bool = False
 
 
 @dataclass
@@ -64,7 +66,8 @@ def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> d
 
 def parse_searches(raw: list[Any]) -> list[Search]:
     return [
-        Search(query=s["query"], max_price=s.get("max_price"))
+        Search(query=s["query"], max_price=s.get("max_price"),
+               priority=bool(s.get("priority", False)))
         if isinstance(s, dict)
         else Search(query=str(s))
         for s in raw
