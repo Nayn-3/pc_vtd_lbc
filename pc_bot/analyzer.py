@@ -42,6 +42,9 @@ class Analyzer:
         if category is None:
             evaluation.rejection = classification.rejection
             return evaluation
+        if listing.unavailable:
+            evaluation.rejection = "annonce retirée ou indisponible"
+            return evaluation
         if listing.price < MIN_PRICE:
             evaluation.rejection = "prix symbolique"
             return evaluation
@@ -75,6 +78,12 @@ class Analyzer:
         if evaluation.discount < threshold:
             evaluation.rejection = (f"remise de {percent(evaluation.discount)} insuffisante "
                                     f"(minimum {percent(threshold)})")
+            return evaluation
+
+        min_savings = self.pricing.get("min_savings", 0)
+        if (evaluation.savings or 0) < min_savings:
+            evaluation.rejection = (f"économie de {euros(evaluation.savings or 0)} trop faible "
+                                    f"(minimum {euros(min_savings)})")
             return evaluation
 
         evaluation.is_deal = True

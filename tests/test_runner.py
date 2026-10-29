@@ -126,3 +126,14 @@ def test_repeated_http_errors_skip_the_source(make_bot, settings):
 def test_quiet_hours(make_bot, hour, asleep):
     bot, _ = make_bot(FakeSource([]), now=lambda: datetime(2026, 10, 29, hour, 30))
     assert (bot.seconds_until_awake() > 0) is asleep
+
+
+def test_removed_vinted_item_is_not_notified(make_bot):
+    class RemovedSource(FakeSource):
+        def enrich(self, listing):
+            listing.unavailable = True
+
+    source = RemovedSource([[listing("1", "RTX 3070", 180, checked=False)]])
+    bot, notifier = make_bot(source)
+    bot.run_cycle()
+    assert notifier.sent == []

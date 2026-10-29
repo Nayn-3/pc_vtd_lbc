@@ -158,3 +158,62 @@ def test_full_pcs_can_be_enabled(catalog):
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199
+
+
+# Cas réels relevés dans les logs du 29/10/2026.
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Gtx 1660 super Asus 6GB", ["gpu:gtx 1660 super"]),
+        ("MSI Radeon RX 6800 gaming x Trio 16GB (Caja Original)", ["gpu:rx 6800"]),
+        ("AMD Ryzen 7 5800XT", ["cpu:ryzen 7 5800xt"]),
+        ("Cpu ryzen 5 8400F am5", ["cpu:ryzen 5 8400f"]),
+        ("Intel core i7 265k", ["cpu:ultra 7 265k"]),
+        ("Intel Core i7 Processore per sistemi desktop 14700KF 20 core", ["cpu:i7 14700kf"]),
+        ("Lot de 4 barrettes mémoires DDR4 3000Mhz soit 32 Go", ["ram:ddr4-32"]),
+        ("Ram Lexar 2×16G cl30 ddr5 rgb", ["ram:ddr5-32"]),
+        ("Kit RAM HyperX Fury 2x8 3733 MHz DDR4", ["ram:ddr4-16"]),
+        ("Corsair RM 850w", ["psu:850-unknown"]),
+        ("Alimentation PC: A650BN Neuve", ["psu:650-unknown"]),
+        ("MSI MPG A1000GS PCIE5.1 ATX 3.1 80 Plus Gold Alimentation PC NEUF", ["psu:1000-gold"]),
+        ("Alimentation pc 600w", ["psu:550-unknown-generic"]),
+    ],
+)
+def test_real_titles_are_recognised(catalog, title, expected):
+    assert keys(catalog.classify(title)) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Processeur Intel Core i9-7900X",
+        "Hp amd silver windows 11 ecran 15 pouces ssd de 128 go et 8 go ddr4 tien bien la charge",
+        "Lenovo ThinkPad L14 Gen 6 – (NEUF) – Ryzen 5 PRO – 16 Go DDR5",
+        "Dell Precision 3660 | i7-12700 | 16 Go DDR5 | SSD 512 Go | Windows 11 Pro",
+        "barrette ram serveur 16 go ddr4 pc4-2400t 2400mhz ecc samsung rdimm",
+        "Kit RAM Server 16GB 4x4GB DDR4 2133MHz ECC Registered RDIMM",
+        "Boîtier PC MS-Tech CA-0130 + Alimentation Advance 650W (MPT-6500)",
+        "SATECHI Boîtier SSD NVMe USB4 pour Mac Mini M4, Jusqu'à 8 To",
+        "RTX 2060 12gb caja vacía",
+        "Pc fisso i5-10400 16gb ram",
+        "Snelle Gaming PC - Ryzen 5 3600 & RTX 2060",
+    ],
+)
+def test_real_false_positives_are_rejected(catalog, title):
+    assert catalog.classify(title).category is None
+
+
+def test_kit_ram_type_is_inferred_from_platform(catalog):
+    result = catalog.classify(
+        "Kit AM4 : 5800x + B550-F ASUS Strix + 16go 3600 MHz Corsair vengeance RS")
+    assert result.category is Category.KIT
+    assert keys(result) == ["cpu:ryzen 7 5800x", "motherboard:b550", "ram:ddr4-16"]
+    am5 = catalog.classify("Kit AM5 Ryzen 5 8400F + MSI b650M-B + 16 gb ram + cooler")
+    assert "ram:ddr5-16" in keys(am5)
+
+
+def test_unknown_psu_brand_is_worth_less(catalog):
+    branded = catalog.classify("Alimentation Corsair 650W 80+ Gold").components[0]
+    generic = catalog.classify("Alimentation 650W 80+ Gold").components[0]
+    assert generic.ref_price < branded.ref_price
+    assert any("Marque" in note for note in generic.notes)

@@ -21,31 +21,50 @@ ACCESSORY = re.compile(
     r"\b(backplate|waterblock|water block|bracket|support gpu|support carte|riser"
     r"|rallonge|boite vide|boite seule|boite uniquement|juste la boite|carton vide|emballage"
     r"|pate thermique|thermal pad|sticker|coque|housse|dissipateur seul|ventilateur de rechange"
-    r"|fan de rechange|adaptateur|boitier externe|dock)\b"
+    r"|fan de rechange|adaptateur|adaptador|adattatore|boitier externe|boitier ssd|ssd case"
+    r"|enclosure|carcasa|caja vacia|scatola vuota|scatole|dock|ventirad pour"
+    r"|cables? d alimentation|cordon|chargeur|light enhancement kit)\b"
 )
-LAPTOP = re.compile(r"\b(laptop|pc portable|ordinateur portable|portable gamer|macbook|notebook"
-                    r"|so ?dimm|sodimm)\b")
+CASE = re.compile(r"\b(boitier|boiter)\b")
+LAPTOP = re.compile(
+    r"\b(laptop|pc portable|ordinateur portable|portable gamer|portatile|portatil|macbook"
+    r"|notebook|so ?dimm|sodimm|thinkpad|latitude|elitebook|probook|vivobook|ideapad|zenbook"
+    r"|chromebook|ultrabook|matebook|surface (?:pro|go|laptop)|tablette|\d{2}(?: \d)? pouces)\b"
+)
 FULL_PC = re.compile(
     r"\b(pc gamer|pc gaming|pc complet|pc fixe|unite centrale|tour gamer|tour gaming|tour pc"
-    r"|config complete|configuration complete|ordinateur (?:gamer|gaming|fixe|complet))\b"
+    r"|config complete|configuration complete|ordinateur (?:gamer|gaming|fixe|complet|de bureau)"
+    r"|mini pc|pc de bureau|gaming pc|pc fisso|pc fijo|pc sobremesa|tout en un|all in one"
+    r"|windows 1[01])\b"
 )
 KIT_WORDS = re.compile(r"\b(kit|pack|lot|bundle|combo|ensemble)\b")
 MULTIPLE_UNITS = re.compile(r"\blot de ([2-9])\b|\b([2-9])\s*x\s*(?:rtx|rx|gtx)\b")
 
-GPU_NVIDIA = re.compile(r"\brtx\s*(\d{4})\s*(ti\s*super|ti|super)?\b")
+GPU_NVIDIA = re.compile(r"\b(rtx|gtx)\s*(\d{4})\s*(ti\s*super|ti|super)?\b")
 GPU_NVIDIA_BARE = re.compile(r"\b(\d{4})\s*(ti\s*super|ti|super)?\b")
 GPU_NVIDIA_HINT = re.compile(r"\b(geforce|nvidia|founders|carte graphique|gpu)\b")
 GPU_AMD = re.compile(r"\brx\s*(\d{4})\s*(xtx|xt|gre)?\b")
 GPU_INTEL = re.compile(r"\barc\s*([ab]\d{3})\b")
 
-CPU_RYZEN = re.compile(r"\b(?:ryzen|r[3579]|amd)\s*(?:[3579]\s+)?(\d{4})\s*(x3d|x|g|f)?\b")
-CPU_X3D = re.compile(r"\b(\d{4})\s*(x3d)\b")
-CPU_INTEL = re.compile(r"\b(?:core\s*)?(i[3579])\s*(\d{4,5})\s*(kf|k|f)?\b")
-CPU_INTEL_BARE = re.compile(r"\bintel\s*(?:core\s*)?(\d{5})\s*(kf|k|f)?\b")
+CPU_RYZEN = re.compile(
+    r"\b(?:ryzen|r[3579]|amd)\s*(?:[3579]\s+)?(\d{4})\s*(x3d|xt|x|gt|g|f)?\b"
+)
+# Modèle AMD cité seul, avec un suffixe sans ambiguïté : "5800x", "7800x3d", "8400f".
+CPU_AMD_SUFFIXED = re.compile(r"\b([3-9]\d{3})\s*(x3d|xt|x|gt|g|f)\b")
+INTEL_CONTEXT = re.compile(r"\b(intel|i[3579])\b")
+CPU_INTEL = re.compile(r"\b(?:core\s*)?(i[3579])\s*(\d{4,5})\s*(ks|kf|k|f)?\b")
+CPU_INTEL_HINT = re.compile(r"\b(intel|core|processeur|processore|procesador|cpu)\b")
+CPU_INTEL_BARE = re.compile(r"\b(1[0-4]\d{3}|2[4-9]\d)\s*(ks|kf|k|f)?\b")
 CPU_ULTRA = re.compile(r"\bultra\s*([579])\s*(2\d{2})\s*(kf|k|f)?\b")
 
 RAM_TYPE = re.compile(r"\bddr\s*([45])\b")
-RAM_KIT = re.compile(r"\b(\d)\s*x\s*(\d{1,2})\s*(?:go|gb|g)\b")
+RAM_KIT = re.compile(r"\b(\d)\s*x\s*(\d{1,2})\s*(?:go|gb|g)?\b(?!\s*(?:mhz|mt))")
+RAM_WORD = re.compile(r"\b(ram|memoire|barrettes?|vengeance|fury|trident|ripjaws|ballistix"
+                      r"|dominator|mhz)\b")
+RAM_SERVER = re.compile(r"\b(ecc|rdimm|lrdimm|registered|registred|reg|serveur|server|udimm ecc)\b")
+RAM_TOTAL = re.compile(r"\b(soit|total|au total)\b")
+STORAGE_SIZES = re.compile(r"\b(?:ssd|nvme|hdd|disque|emmc)\b(?:\s+\S+){0,3}"
+                           r"|\b\d+\s*(?:go|gb|to|tb)\s+(?:de\s+)?(?:ssd|nvme|hdd)\b")
 RAM_STICKS = re.compile(r"\b([2-8])\s*barrettes?\b|\blot de ([2-8])\b")
 RAM_SIZE = re.compile(r"\b(\d{1,3})\s*(?:go|gb)\b")
 RAM_SPEED = re.compile(r"\b(\d{4})\s*mhz\b|\bddr[45]\s*(\d{4})\b")
@@ -57,10 +76,14 @@ SSD_EXCLUDE = re.compile(r"\b(externe|usb|portable)\b")
 SIZE_TB = re.compile(r"\b(\d{1,2})\s*(?:to|tb)\b")
 SIZE_GB = re.compile(r"\b(\d{3,4})\s*(?:go|gb)\b")
 
-PSU_WORD = re.compile(r"\b(alimentation|alim|psu)\b")
+PSU_WORD = re.compile(r"\b(alimentation|alim|psu|alimentatore|fuente|netzteil)\b")
 PSU_WATTS = re.compile(r"\b(\d{3,4})\s*(?:w|watts?)\b")
-PSU_MODEL = re.compile(r"\b(?:rm|rmx|rme|rmi|hx|hxi|cx|cxm|tx|sf|gx|px|mwe)\s*(\d{3,4})[a-z]?\b")
+PSU_MODEL = re.compile(
+    r"\b(?:rm|rmx|rme|rmi|hx|hxi|cx|cxm|tx|sf|gx|px|mwe|hcg|gm)\s*(\d{3,4})[a-z]?\b"
+    r"|\ba(\d{3,4})(?:bn|bne|gl|gs|gf)\b"
+)
 PSU_CERT = re.compile(r"\b(titanium|platinum|platine|gold|silver|bronze)\b")
+PSU_80PLUS = re.compile(r"\b80\s*(?:\+|plus)")
 
 CATEGORY_PRIORITY = [
     Category.GPU,
@@ -114,24 +137,26 @@ class ComponentCatalog:
 
     def find_gpus(self, text: str) -> list[Component]:
         keys: list[str] = []
-        matches = [(m, "rtx") for m in GPU_NVIDIA.finditer(text)]
+        # (correspondance, préfixe, groupe du numéro, groupe du suffixe)
+        matches = [(m, m.group(1), 2, 3) for m in GPU_NVIDIA.finditer(text)]
         if not matches and GPU_NVIDIA_HINT.search(text):
-            matches = [(m, "rtx") for m in GPU_NVIDIA_BARE.finditer(text)]
-        matches += [(m, "rx") for m in GPU_AMD.finditer(text)]
-        matches += [(m, "arc") for m in GPU_INTEL.finditer(text)]
-        for match, prefix in matches:
+            matches = [(m, "rtx", 1, 2) for m in GPU_NVIDIA_BARE.finditer(text)]
+        matches += [(m, "rx", 1, 2) for m in GPU_AMD.finditer(text)]
+        matches += [(m, "arc", 1, None) for m in GPU_INTEL.finditer(text)]
+        for match, prefix, number, suffix in matches:
             if _cited_only(text, match):
                 continue
-            key = f"{prefix} {match.group(1)}"
-            if prefix != "arc":
-                key += _suffix(match.group(2))
+            key = f"{prefix} {match.group(number)}"
+            if suffix is not None:
+                key += _suffix(match.group(suffix))
             if key in self.gpus and key not in keys:
                 keys.append(key)
         components = []
         for key in keys:
             notes = []
-            if key.startswith(("rtx 2", "rx 5")):
-                notes.append("Génération ancienne : revente plus lente, viser un prix bas.")
+            if key.startswith(("gtx", "rtx 2", "rx 5", "rx 64", "rx 65", "arc a3")):
+                notes.append("Génération ancienne ou entrée de gamme : revente plus lente, "
+                             "viser un prix bas.")
             components.append(
                 self._component(Category.GPU, key, _gpu_label(key), self.gpus[key], notes=notes)
             )
@@ -144,15 +169,28 @@ class ComponentCatalog:
             if key and key in self.cpus and key not in keys:
                 keys.append(key)
 
-        for match in (*CPU_RYZEN.finditer(text), *CPU_X3D.finditer(text)):
+        amd_matches = list(CPU_RYZEN.finditer(text))
+        if not INTEL_CONTEXT.search(text):
+            # "7900x" seul est un Ryzen, mais "i9 7900x" est un vieil Intel.
+            amd_matches += CPU_AMD_SUFFIXED.finditer(text)
+        for match in amd_matches:
             if not _cited_only(text, match):
-                add(self.cpu_by_model.get(match.group(1) + (match.group(2) or "")))
+                key = self.cpu_by_model.get(match.group(1) + (match.group(2) or ""))
+                if key and key.startswith("ryzen"):
+                    add(key)
         for match in CPU_INTEL.finditer(text):
             if not _cited_only(text, match):
-                add(f"{match.group(1)} {match.group(2)}{match.group(3) or ''}")
-        for match in CPU_INTEL_BARE.finditer(text):
-            if not _cited_only(text, match):
-                add(self.cpu_by_model.get(match.group(1) + (match.group(2) or "")))
+                model = f"{match.group(2)}{match.group(3) or ''}"
+                add(f"{match.group(1)} {model}")
+                # "i7 265k" : un Core Ultra désigné à l'ancienne.
+                if len(match.group(2)) == 3:
+                    add(self.cpu_by_model.get(model))
+        if not keys and CPU_INTEL_HINT.search(text):
+            for match in CPU_INTEL_BARE.finditer(text):
+                if not _cited_only(text, match):
+                    key = self.cpu_by_model.get(match.group(1) + (match.group(2) or ""))
+                    if key and not key.startswith("ryzen"):
+                        add(key)
         for match in CPU_ULTRA.finditer(text):
             if not _cited_only(text, match):
                 add(f"ultra {match.group(1)} {match.group(2)}{match.group(3) or ''}")
@@ -199,24 +237,33 @@ class ComponentCatalog:
             ))
         return components
 
-    def find_ram(self, text: str) -> list[Component]:
+    def find_ram(self, text: str, default_ddr: str | None = None) -> list[Component]:
+        """Barrettes de RAM ; ``default_ddr`` sert quand le type est déduit d'un kit."""
         type_match = RAM_TYPE.search(text)
-        if not type_match or LAPTOP.search(text):
+        if LAPTOP.search(text) or RAM_SERVER.search(text):
+            return []
+        if type_match:
+            ddr = f"ddr{type_match.group(1)}"
+        elif default_ddr and RAM_WORD.search(text):
+            ddr = default_ddr
+        else:
             return []
         cfg = self.data["ram"]
-        sizes = [int(n) * int(s) for n, s in RAM_KIT.findall(text)]
+        text = STORAGE_SIZES.sub(" ", text)
+        sizes = [int(n) * int(s) for n, s in RAM_KIT.findall(text) if int(n) > 1]
         if not sizes:
             sizes = [int(s) for s in RAM_SIZE.findall(text)]
             sticks = RAM_STICKS.search(text)
-            if sticks and len(sizes) == 1:
+            if sticks and len(sizes) == 1 and sizes[0] <= 16 and not RAM_TOTAL.search(text):
                 sizes = [sizes[0] * int(sticks.group(1) or sticks.group(2))]
         sizes = [s for s in sizes if s in VALID_RAM_SIZES
                  and cfg["min_capacity_gb"] <= s <= cfg["max_capacity_gb"]]
         if not sizes:
             return []
-        ddr = f"ddr{type_match.group(1)}"
         capacity = max(sizes)
         notes = []
+        if not type_match:
+            notes.append(f"Type de mémoire non précisé : {ddr.upper()} déduit de la plateforme.")
         speed = RAM_SPEED.search(text)
         if speed:
             notes.append(f"Fréquence annoncée : {speed.group(1) or speed.group(2)} MHz.")
@@ -241,25 +288,35 @@ class ComponentCatalog:
                                 f"SSD {'NVMe' if kind == 'nvme' else 'SATA'} {size_label}", price)]
 
     def find_psus(self, text: str) -> list[Component]:
-        if not PSU_WORD.search(text):
-            return []
-        watts_match = PSU_WATTS.search(text) or PSU_MODEL.search(text)
-        if not watts_match:
-            return []
         cfg = self.data["psu"]
-        watts = int(watts_match.group(1))
+        model_match = PSU_MODEL.search(text)
+        # Une référence de modèle connue (RM850x, A650BN...) vaut une marque reconnue.
+        brand = re.search(r"\b(" + "|".join(cfg["brands"]) + r")\b", text) or model_match
+        watts_match = PSU_WATTS.search(text) or model_match
+        if not watts_match or not (PSU_WORD.search(text) or brand):
+            return []
+        watts = int(next(g for g in watts_match.groups() if g))
         if not cfg["min_watts"] <= watts <= 2000:
             return []
         tiers = sorted(int(w) for w in cfg["gold_price_by_watts"])
         tier = max((t for t in tiers if t <= watts), default=tiers[0])
         cert_match = PSU_CERT.search(text)
-        cert = cert_match.group(1) if cert_match else "unknown"
-        cert = "platinum" if cert == "platine" else cert
+        if cert_match:
+            cert = "platinum" if cert_match.group(1) == "platine" else cert_match.group(1)
+        else:
+            cert = "white" if PSU_80PLUS.search(text) else "unknown"
         price = cfg["gold_price_by_watts"][tier] * cfg["certification_multiplier"][cert]
-        cert_label = f" 80+ {cert.capitalize()}" if cert != "unknown" else ""
-        notes = [] if cert != "unknown" else ["Certification 80+ non précisée."]
-        return [self._component(Category.PSU, f"{tier}-{cert}",
-                                f"Alimentation {watts} W{cert_label}", price, notes=notes)]
+        notes = []
+        if not brand:
+            price *= cfg["unknown_brand_multiplier"]
+            notes.append("Marque peu connue ou non précisée : revente difficile.")
+        if cert == "unknown":
+            notes.append("Certification 80+ non précisée.")
+        labels = {"unknown": "", "white": " 80+"}
+        cert_label = labels.get(cert, f" 80+ {cert.capitalize()}")
+        key = f"{tier}-{cert}" + ("" if brand else "-generic")
+        return [self._component(Category.PSU, key, f"Alimentation {watts} W{cert_label}", price,
+                                notes=notes)]
 
     # -- Classification -----------------------------------------------------------------
 
@@ -289,6 +346,12 @@ class ComponentCatalog:
 
         found = {category: detect(text) for category, detect in self.detectors}
         found = {category: comps for category, comps in found.items() if comps}
+        platform_parts = found.get(Category.CPU, []) + found.get(Category.MOTHERBOARD, [])
+        if Category.RAM not in found and platform_parts:
+            # Kit sans "DDR4/DDR5" écrit : le type de RAM se déduit de la plateforme.
+            ram = self.find_ram(text, _platform_ddr(platform_parts))
+            if ram:
+                found[Category.RAM] = ram
         if not found:
             return Classification(None, rejection="aucun composant reconnu")
 
@@ -299,12 +362,19 @@ class ComponentCatalog:
             components = [c for category in CATEGORY_PRIORITY for c in found.get(category, [])]
             return Classification(Category.KIT, components)
 
+        if CASE.search(text) and found.keys() <= {Category.PSU, Category.SSD}:
+            return Classification(None, rejection="boîtier (PC ou externe)")
         if MULTIPLE_UNITS.search(text) and Category.RAM not in found:
             return Classification(None, rejection="lot de plusieurs exemplaires")
         primary = next(category for category in CATEGORY_PRIORITY if category in found)
         if len(found[primary]) > 1:
             return Classification(None, rejection="plusieurs modèles cités dans le titre")
         return Classification(primary, found[primary])
+
+
+def _platform_ddr(components: list[Component]) -> str:
+    platforms = {c.platform for c in components}
+    return "ddr5" if platforms & {"AM5", "LGA1851"} else "ddr4"
 
 
 def _gpu_label(key: str) -> str:

@@ -69,7 +69,7 @@ class Bot:
                 source.enrich(listing)
             except BlockedError as exc:
                 log.info("Description non récupérée : %s", exc)
-            if listing.description_checked:
+            if listing.description_checked or listing.unavailable:
                 evaluation = self.analyzer.evaluate(listing)
         self.analyzer.record(evaluation)
         category = evaluation.classification.category

@@ -51,6 +51,8 @@ class Listing:
     seller: str | None = None
     seller_is_pro: bool = False
     description_checked: bool = True
+    # Annonce retirée, vendue ou masquée (constaté en ouvrant sa page).
+    unavailable: bool = False
 
     @property
     def uid(self) -> str:

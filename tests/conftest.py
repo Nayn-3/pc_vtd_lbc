@@ -22,4 +22,6 @@ def pricing_config():
 @pytest.fixture
 def analyzer(storage, pricing_config):
     engine = PriceEngine(storage, history_days=30, min_samples=3)
-    return Analyzer(ComponentCatalog.load(), engine, pricing_config)
+    # Prix figés pour que les tests ne dépendent pas des recalibrages du catalogue.
+    overrides = {"gpu:rtx 3070": 250, "motherboard:b550": 70, "cpu:ryzen 5 5600": 75}
+    return Analyzer(ComponentCatalog.load(overrides), engine, pricing_config)
