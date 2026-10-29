@@ -55,6 +55,9 @@ sources:
   vinted:
     enabled: true
     domain: www.vinted.fr
+    # "html" lit la page catalogue comme un navigateur ; "api" utilise l'ancienne API JSON
+    # (désactivée par Vinted fin 2026 : renvoie 404).
+    mode: html
     per_page: 48
     # Récupère la description des annonces candidates pour détecter les défauts.
     fetch_descriptions: true
@@ -64,8 +67,9 @@ sources:
     shippable_only: true
     # Cherche les mots-clés uniquement dans le titre (moins de bruit).
     title_only: true
-    # "api" (rapide) ou "html" (lit la page de résultats comme un navigateur).
-    mode: api
+    # "html" lit la page de résultats comme un navigateur (recommandé) ; "api" est plus
+    # léger mais déclenche plus souvent le captcha DataDome.
+    mode: html
     limit: 35
     # Identifiant de catégorie Leboncoin optionnel (null = toutes catégories).
     category: null
