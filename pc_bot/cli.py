@@ -142,7 +142,7 @@ def cmd_diagnose(settings: Settings, args: argparse.Namespace) -> int:
     from .diagnose import run_diagnostic
 
     print("Test de l'accès à Vinted et Leboncoin (environ 1 minute)...\n")
-    run_diagnostic(settings.http.get("proxy"))
+    run_diagnostic(settings.http.get("proxy"), impersonations=args.browsers)
     return 0
 
 
@@ -159,7 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("price", type=float)
     analyze.add_argument("-d", "--description")
     sub.add_parser("prices", help="affiche l'historique des prix observés")
-    sub.add_parser("diagnose", help="teste l'accès à Vinted et Leboncoin")
+    diagnose = sub.add_parser("diagnose", help="teste l'accès à Vinted et Leboncoin")
+    diagnose.add_argument("-b", "--browsers", nargs="+",
+                          help="empreintes à tester (défaut : chrome safari firefox edge)")
     args = parser.parse_args(argv)
     args.command = args.command or "run"
 

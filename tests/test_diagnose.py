@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pc_bot.diagnose as diagnose
 
@@ -8,6 +9,9 @@ class Response:
         self.status_code = status
         self.text = body
         self.headers = {"Content-Type": content_type}
+
+
+PAGE = (Path(__file__).parent / "fixtures" / "vinted_catalog_page.html").read_text("utf-8")
 
 
 class Session:
@@ -21,7 +25,7 @@ class Session:
         if "leboncoin" in url:
             return Response(403, '<script src="https://ct.captcha-delivery.com/c.js">',
                             "text/html")
-        return Response(200, "<script>self.__next_f.push([1])</script>", "text/html")
+        return Response(200, PAGE + '<a href="/api/v2/catalog/items">', "text/html")
 
     def post(self, url, **kwargs):
         return Response(200, json.dumps({"ads": [{}, {}], "total": 2}), "application/json")
@@ -42,6 +46,9 @@ def test_report_summarises_each_check(tmp_path, monkeypatch):
     assert "flux Next.js" in text
     assert "CAPTCHA DataDome" in text
     assert "2 ads" in text
+    assert "vinted extraction            2 trouvées, 2 lisibles" in text
+    assert "RTX 3070 FE" in text
+    assert "/api/v2/catalog/items" in text
     assert report.read_text(encoding="utf-8").startswith("curl_cffi")
 
 

@@ -60,3 +60,12 @@ def test_listing_tracking(storage):
     stored = storage.get_listing(listing.uid)
     assert stored.price == 200
     assert stored.notified_price == 230
+
+
+def test_to_float_handles_french_prices():
+    from pc_bot.sources.base import to_float
+
+    assert to_float("1 234,50 €") == 1234.5
+    assert to_float({"amount": "180.0"}) == 180
+    assert to_float([140]) == 140
+    assert to_float("gratuit") is None

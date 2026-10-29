@@ -7,6 +7,7 @@ affiche un résumé court à copier-coller pour corriger les connecteurs.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -14,7 +15,8 @@ from pathlib import Path
 from curl_cffi import requests
 
 from .http import BROWSER_HEADERS
-from .sources.leboncoin import API_KEY, API_URL
+from .sources.leboncoin import API_KEY, API_URL, extract_ads_from_html, parse_ad
+from .sources.vinted import extract_catalog_items, parse_item
 
 IMPERSONATIONS = ["chrome", "safari", "firefox", "edge"]
 VINTED = "https://www.vinted.fr"
@@ -51,12 +53,29 @@ def _describe(response) -> str:
     return " | ".join(details)
 
 
-def _try(label: str, call: Callable[[], object], out: list[str]) -> None:
+API_PATHS = re.compile(r'(/(?:web/)?api/[A-Za-z0-9_/.\-]{3,60})')
+
+
+def _try(label: str, call: Callable[[], object], out: list[str]):
+    response = None
     try:
-        out.append(f"  {label:28} {_describe(call())}")
+        response = call()
+        out.append(f"  {label:28} {_describe(response)}")
     except Exception as exc:  # noqa: BLE001 - le diagnostic doit tout rapporter
         out.append(f"  {label:28} ERREUR {type(exc).__name__}: {str(exc)[:160]}")
     time.sleep(PAUSE)
+    return response
+
+
+def _extraction(label: str, raw: list, parse: Callable, out: list[str]) -> None:
+    listings = [listing for item in raw if (listing := parse(item))]
+    line = f"  {label:28} {len(raw)} trouvées, {len(listings)} lisibles"
+    if listings:
+        first = listings[0]
+        line += f" | ex. « {first.title[:40]} » {first.price:.0f} € {first.url[:60]}"
+    elif raw:
+        line += f" | clés: {','.join(list(raw[0])[:12])}"
+    out.append(line)
 
 
 def _session(impersonate: str, proxy: str | None):
@@ -78,8 +97,15 @@ def check_vinted(session, out: list[str]) -> None:
     _try("vinted api minimale", lambda: session.get(
         f"{VINTED}/api/v2/catalog/items", params={"search_text": "rtx"}, headers=json_headers),
         out)
-    _try("vinted page catalogue", lambda: session.get(
+    page = _try("vinted page catalogue", lambda: session.get(
         f"{VINTED}/catalog", params={"search_text": "rtx", "order": "newest_first"}), out)
+    if page is not None and page.status_code == 200:
+        try:
+            _extraction("vinted extraction", extract_catalog_items(page.text), parse_item, out)
+        except Exception as exc:  # noqa: BLE001
+            out.append(f"  {'vinted extraction':28} ERREUR {type(exc).__name__}: {exc}")
+        paths = sorted(set(API_PATHS.findall(page.text)))[:15]
+        out.append(f"  {'vinted chemins api':28} {', '.join(paths) or 'aucun'}")
 
 
 def check_leboncoin(session, out: list[str]) -> None:
@@ -91,8 +117,13 @@ def check_leboncoin(session, out: list[str]) -> None:
                "Referer": f"{LEBONCOIN}/", "api_key": API_KEY}
     _try("leboncoin api", lambda: session.post(API_URL, data=json.dumps(payload),
                                                headers=headers), out)
-    _try("leboncoin page recherche", lambda: session.get(
+    page = _try("leboncoin page recherche", lambda: session.get(
         f"{LEBONCOIN}/recherche", params={"text": "rtx", "shippable": 1}), out)
+    if page is not None and page.status_code == 200:
+        try:
+            _extraction("leboncoin extraction", extract_ads_from_html(page.text), parse_ad, out)
+        except Exception as exc:  # noqa: BLE001
+            out.append(f"  {'leboncoin extraction':28} ERREUR {type(exc).__name__}: {exc}")
 
 
 def run_diagnostic(proxy: str | None = None, report_path: str | Path = "logs/diagnostic.txt",
