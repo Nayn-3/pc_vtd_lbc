@@ -69,6 +69,7 @@ class Analyzer:
                      else self.prices.reference(components[0]))
         evaluation.reference = reference
         evaluation.discount = 1 - listing.price / reference.value
+        self._compute_margin(evaluation)
 
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
@@ -92,15 +93,37 @@ class Analyzer:
                                     f"(minimum {percent(threshold)})")
             return evaluation
 
-        min_savings = self.pricing.get("min_savings", 0)
-        if (evaluation.savings or 0) < min_savings:
-            evaluation.rejection = (f"économie de {euros(evaluation.savings or 0)} trop faible "
-                                    f"(minimum {euros(min_savings)})")
+        min_margin = self.pricing.get("min_net_margin", self.pricing.get("min_savings", 0))
+        if (evaluation.net_margin or 0) < min_margin:
+            evaluation.rejection = (f"marge nette de {euros(evaluation.net_margin or 0)} trop "
+                                    f"faible après frais et port (minimum {euros(min_margin)})")
             return evaluation
 
         evaluation.is_deal = True
         self._explain(evaluation)
         return evaluation
+
+    def _compute_margin(self, evaluation: Evaluation) -> None:
+        """Coût réel (frais acheteur + port) et marge nette estimée à la revente."""
+        listing, reference = evaluation.listing, evaluation.reference
+        category = evaluation.classification.category
+        assert reference is not None and category is not None
+        costs = self.pricing.get("costs", {})
+        fees = costs.get("buyer_fees", {}).get(listing.source, {})
+        if listing.buyer_total and listing.buyer_total >= listing.price:
+            price_with_fees = listing.buyer_total
+        else:
+            price_with_fees = (listing.price * (1 + fees.get("percent", 0))
+                               + fees.get("fixed", 0))
+        shipping = listing.shipping_price
+        if shipping is None:
+            shipping = costs.get("shipping", {}).get(category.value, 0)
+        evaluation.purchase_cost = round(price_with_fees + shipping, 2)
+        # Revendre vite demande de s'aligner un peu sous les prix demandés (négociation),
+        # sauf si la référence vient déjà de prix de vente constatés.
+        discount = 0 if reference.from_sales else costs.get("resale_discount", 0)
+        evaluation.resale_value = round(reference.value * (1 - discount), 2)
+        evaluation.net_margin = round(evaluation.resale_value - evaluation.purchase_cost, 2)
 
     def for_watch(self, evaluation: Evaluation, max_price: float) -> Evaluation:
         """Fiche d'alerte pour une liste de souhaits (achat perso sous ``max_price``)."""
@@ -114,6 +137,9 @@ class Analyzer:
         alert.reasons.append(f"{percent(abs(discount))} {position} la référence de "
                              f"{euros(evaluation.reference.value)} "
                              f"({evaluation.reference.source}).")
+        if evaluation.purchase_cost is not None:
+            alert.reasons.append(f"Coût réel estimé : {euros(evaluation.purchase_cost)} "
+                                 "(frais de la plateforme et port compris).")
         self._explain_details(alert)
         return alert
 
@@ -123,8 +149,12 @@ class Analyzer:
         reasons = evaluation.reasons
         reasons.append(f"Prix {percent(evaluation.discount)} sous la référence de "
                        f"{euros(reference.value)} ({reference.source}).")
-        reasons.append(f"Marge brute potentielle à la revente : environ "
-                       f"{euros(evaluation.savings or 0)}.")
+        listing = evaluation.listing
+        assert evaluation.purchase_cost is not None and evaluation.net_margin is not None
+        reasons.append(f"Coût réel : {euros(evaluation.purchase_cost)} ({euros(listing.price)} "
+                       f"+ {euros(evaluation.purchase_cost - listing.price)} de frais et port).")
+        reasons.append(f"Marge nette estimée : ~{euros(evaluation.net_margin)} en revendant "
+                       f"~{euros(evaluation.resale_value or 0)}.")
         self._explain_details(evaluation)
 
     def _explain_details(self, evaluation: Evaluation) -> None:

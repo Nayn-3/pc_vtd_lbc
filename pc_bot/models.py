@@ -119,6 +119,8 @@ class PriceReference:
     value: float
     source: str
     samples: int = 0
+    # Calculée sur des prix de vente constatés (annonces vendues) plutôt que demandés.
+    from_sales: bool = False
 
 
 @dataclass
@@ -128,6 +130,10 @@ class Evaluation:
     condition: ConditionReport | None = None
     reference: PriceReference | None = None
     discount: float | None = None
+    # Coût réel d'achat (prix + frais de la plateforme + port) et marge nette à la revente.
+    purchase_cost: float | None = None
+    resale_value: float | None = None
+    net_margin: float | None = None
     is_deal: bool = False
     rejection: str | None = None
     reasons: list[str] = field(default_factory=list)

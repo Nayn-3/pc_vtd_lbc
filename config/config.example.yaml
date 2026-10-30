@@ -21,8 +21,18 @@ pricing:
   min_samples: 5
   # Remise minimale par rapport au prix de référence pour être une "bonne affaire".
   deal_threshold: 0.20
-  # Économie minimale en euros : en dessous, la revente ne vaut pas le déplacement.
-  min_savings: 15
+  # Marge nette minimale en euros (après frais d'achat, port et revente).
+  min_net_margin: 15
+  # Coûts pris en compte dans la marge nette.
+  costs:
+    # Frais payés par l'acheteur : protection Vinted, transaction sécurisée Leboncoin.
+    buyer_fees:
+      vinted: {percent: 0.05, fixed: 0.70}
+      leboncoin: {percent: 0.04, fixed: 0.99}
+    # Port estimé par catégorie (euros) quand l'annonce ne l'indique pas.
+    shipping: {gpu: 7, cpu: 5, motherboard: 7, ram: 5, ssd: 5, psu: 8, kit: 10}
+    # Revente un peu sous les prix demandés (négociation, vente rapide) : 0.10 = 10 %.
+    resale_discount: 0.10
   # Remise minimale exigée pour un composant avec un défaut réparable.
   repairable_threshold: 0.45
   # Sous ce ratio du prix de référence, l'annonce est jugée suspecte (arnaque, boîte vide...).
