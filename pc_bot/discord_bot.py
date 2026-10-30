@@ -121,7 +121,8 @@ class DiscordBot:
             await user.send(embed=embed)
             return True
         except discord.HTTPException as exc:
-            log.info("Message privé impossible pour %s (%s), essai dans le salon", user_id, exc)
+            log.info("Message privé impossible pour %s (HTTP %s, code %s : %s), essai dans le "
+                     "salon", user_id, exc.status, exc.code, exc.text)
         if not self.fallback_channel_id:
             return False
         channel = (self.client.get_channel(self.fallback_channel_id)
@@ -198,10 +199,10 @@ class DiscordBot:
             try:
                 await interaction.user.send(embed=to_discord_embed(alert))
                 message = "✅ Alerte de test envoyée en message privé."
-            except discord.HTTPException:
-                message = ("❌ Impossible de t'écrire en privé. Active « Autoriser les messages "
-                           "privés des membres du serveur » (clic droit sur le serveur > "
-                           "Paramètres de confidentialité), puis réessaie.")
+            except discord.HTTPException as exc:
+                log.warning("Message privé de test refusé pour %s : HTTP %s, code %s, %s",
+                            interaction.user, exc.status, exc.code, exc.text)
+                message = dm_error_message(exc)
             await interaction.followup.send(message, ephemeral=True)
 
         @retirer.autocomplete("modele")
@@ -226,6 +227,21 @@ class DiscordBot:
     def _service(self) -> WatchService:
         assert self.service is not None
         return self.service
+
+
+# Code d'erreur Discord « Cannot send messages to this user » (messages privés fermés).
+DM_CLOSED = 50007
+
+
+def dm_error_message(exc: discord.HTTPException) -> str:
+    if exc.code == DM_CLOSED:
+        return ("❌ Discord refuse que le bot t'écrive en privé (code 50007). Vérifie les deux "
+                "réglages : **Paramètres utilisateur → Contenu et social → Messages privés** "
+                "(autoriser les membres des serveurs), et **clic droit sur le serveur → "
+                "Paramètres de confidentialité → Messages privés**. Vérifie aussi que tu n'as "
+                "pas bloqué le bot.")
+    return (f"❌ Erreur Discord inattendue (HTTP {exc.status}, code {exc.code}) : "
+            f"{exc.text[:300]}\nTransmets ce message pour correction.")
 
 
 def discord_enabled(settings: Settings) -> bool:

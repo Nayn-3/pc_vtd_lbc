@@ -65,3 +65,17 @@ def test_ssl_certificates_default_to_certifi(tmp_path, monkeypatch):
 
 async def _raise_os_error():
     raise OSError("hors ligne")
+
+
+def test_dm_error_messages():
+    from types import SimpleNamespace
+
+    from pc_bot.discord_bot import dm_error_message
+
+    def error(code, text):
+        response = SimpleNamespace(status=403 if code == 50007 else 400, reason="x")
+        return discord.HTTPException(response, {"code": code, "message": text})
+
+    assert "code 50007" in dm_error_message(error(50007, "Cannot send messages to this user"))
+    other = dm_error_message(error(50035, "Invalid Form Body"))
+    assert "code 50035" in other and "Invalid Form Body" in other
