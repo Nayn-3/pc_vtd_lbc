@@ -200,6 +200,11 @@ class WatchService:
             text += (f"\n{len(prices)} annonces vues sur {history_days} j : médiane "
                      f"{euros(statistics.median(prices))}, de {euros(min(prices))} à "
                      f"{euros(max(prices))}.")
+        sales = self.prices.storage.sales_since(component.key, since)
+        if sales:
+            text += (f"\n{len(sales)} annonces parties (vendues) : médiane "
+                     f"{euros(statistics.median(s.price for s in sales))}, en "
+                     f"~{statistics.median(s.days_on_market for s in sales):.0f} jour(s).")
         return text
 
     def store_prices(self, model_key: str, since: datetime) -> list[float]:

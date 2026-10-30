@@ -20,6 +20,8 @@ pricing:
   history_days: 30
   # Nombre minimum d'annonces observées avant de faire confiance à la médiane.
   min_samples: 5
+  # Annonces parties (vendues) nécessaires pour utiliser leur prix comme référence.
+  min_sales: 3
   # Remise minimale par rapport au prix de référence pour être une "bonne affaire".
   deal_threshold: 0.20
   # Marge nette minimale en euros (après frais d'achat, port et revente).
@@ -73,6 +75,8 @@ sources:
     per_page: 48
     # Récupère la description des annonces candidates pour détecter les défauts.
     fetch_descriptions: true
+    # Annonces suivies revérifiées à chaque tournée pour repérer les ventes.
+    availability_checks_per_cycle: 3
   leboncoin:
     enabled: true
     # Uniquement les annonces avec livraison.
@@ -89,6 +93,7 @@ sources:
     # "priority" passent à chaque tournée (~5 min), les autres à tour de rôle
     # (searches_per_cycle par tournée). Délais plus longs et pauses plus longues si blocage.
     searches_per_cycle: 2
+    availability_checks_per_cycle: 1
     # Au-delà, les recherches prioritaires (souhaits) passent elles aussi en rotation.
     max_priority_searches: 3
     http:

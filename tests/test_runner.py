@@ -241,3 +241,24 @@ def test_config_watches_resolve_models(settings):
     watches = config_watches(ComponentCatalog.load(), settings)
     assert [(w.owner, w.model_key, w.max_price) for w in watches] == [
         ("config", "gpu:rtx 5070 ti", 750)]
+
+
+def test_cycle_checks_tracked_listings_for_sales(make_bot, storage):
+    from datetime import UTC, datetime, timedelta
+
+    class CheckingSource(FakeSource):
+        config = {"availability_checks_per_cycle": 2}
+
+        def check_availability(self, listing_id, url):
+            return {"1": "sold", "2": "active"}[listing_id]
+
+    for uid in ("1", "2"):
+        storage.save_listing(listing(uid, "RTX 3070", 240), "gpu")
+        storage.record_price(f"vinted:{uid}", "gpu:rtx 3070", 240)
+    old = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    storage.conn.execute("UPDATE listings SET first_seen = ?", (old,))
+    bot, _ = make_bot(CheckingSource([]))
+    stats = bot.run_cycle()
+    assert stats.outcomes["ventes détectées"] == 1
+    row = storage.conn.execute("SELECT gone_status FROM listings WHERE uid='vinted:1'").fetchone()
+    assert row == ("sold",)
