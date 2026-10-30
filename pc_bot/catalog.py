@@ -54,6 +54,7 @@ GPU_NVIDIA_BARE = re.compile(r"\b(\d{4})\s*(ti\s*super|ti|super)?\b")
 GPU_NVIDIA_HINT = re.compile(r"\b(geforce|nvidia|founders|carte graphique|gpu)\b")
 GPU_AMD = re.compile(r"\brx\s*(\d{4})\s*(xtx|xt|gre)?\b")
 GPU_INTEL = re.compile(r"\barc\s*([ab]\d{3})\b")
+GPU_VRAM = re.compile(r"\b(6|8|12|16)\s*(?:go|gb|g)\b")
 
 CPU_RYZEN = re.compile(
     r"\b(?:ryzen|r[3579]|amd)\s*(?:[3579]\s+)?(\d{4})\s*(x3d|xt|x|gt|g|f)?\b"
@@ -170,9 +171,18 @@ class ComponentCatalog:
                 key += _suffix(match.group(suffix))
             if key in self.gpus and key not in keys:
                 keys.append(key)
+        vram = {int(v) for v in GPU_VRAM.findall(text)}
         components = []
         for key in keys:
             notes = []
+            variants = {int(k.rsplit(" ", 1)[1][:-2]): k for k in self.gpus
+                        if k.startswith(key + " ") and k.endswith("gb")}
+            matching = [variants[v] for v in vram if v in variants]
+            if matching:
+                key = matching[0]
+            elif variants and not vram:
+                notes.append("Quantité de mémoire non précisée : vérifier qu'il ne s'agit pas de "
+                             f"la version {'/'.join(f'{v} Go' for v in sorted(variants))}.")
             if key.startswith(("gtx", "rtx 2", "rx 5", "rx 64", "rx 65", "arc a3")):
                 notes.append("Génération ancienne ou entrée de gamme : revente plus lente, "
                              "viser un prix bas.")
@@ -451,4 +461,5 @@ def _platform_ddr(components: list[Component]) -> str:
 
 def _gpu_label(key: str) -> str:
     words = {"rtx": "RTX", "rx": "RX", "arc": "Arc", "ti": "Ti", "super": "Super"}
-    return " ".join(words.get(word, word.upper()) for word in key.split())
+    return " ".join(word[:-2] + " Go" if word.endswith("gb") and word[:-2].isdigit()
+                    else words.get(word, word.upper()) for word in key.split())

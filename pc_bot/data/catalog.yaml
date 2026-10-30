@@ -20,8 +20,11 @@ gpu:
   rtx 2080: 185
   rtx 2080 super: 205
   rtx 2080 ti: 260
+  # Variantes de mémoire : la clé sans quantité correspond à la version la plus courante.
   rtx 3050: 130
+  rtx 3050 6gb: 100
   rtx 3060: 230
+  rtx 3060 8gb: 170
   rtx 3060 ti: 245
   rtx 3070: 305
   rtx 3070 ti: 315
@@ -31,6 +34,7 @@ gpu:
   rtx 3090 ti: 650
   rtx 4060: 290
   rtx 4060 ti: 290
+  rtx 4060 ti 16gb: 360
   rtx 4070: 400
   rtx 4070 super: 470
   rtx 4070 ti: 500
@@ -40,7 +44,8 @@ gpu:
   rtx 4090: 1500
   rtx 5050: 200
   rtx 5060: 300
-  rtx 5060 ti: 330
+  rtx 5060 ti: 340
+  rtx 5060 ti 16gb: 450
   rtx 5070: 450
   rtx 5070 ti: 650
   rtx 5080: 900
@@ -68,7 +73,8 @@ gpu:
   rx 7900 gre: 450
   rx 7900 xt: 550
   rx 7900 xtx: 700
-  rx 9060 xt: 330
+  rx 9060 xt: 270
+  rx 9060 xt 16gb: 340
   rx 9070: 450
   rx 9070 xt: 550
   # Intel
