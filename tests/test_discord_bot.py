@@ -66,7 +66,7 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     bot = DiscordBot(settings, lambda: "ok")
     names = {command.qualified_name for command in bot.tree.walk_commands()}
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
-            "statut", "salons liste", "salons creer", "salons test", "marche"} <= names
+            "statut", "salons liste", "salons creer", "salons test", "leaderboard"} <= names
 
 
 def test_ssl_certificates_default_to_certifi(tmp_path, monkeypatch):
