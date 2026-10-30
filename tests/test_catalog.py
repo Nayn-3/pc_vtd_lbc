@@ -88,7 +88,7 @@ def test_motherboard_detection(catalog, title, expected):
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        ("Corsair Vengeance DDR5 32Go (2x16go) 6000MHz", "ram:ddr5-32"),
+        ("Corsair Vengeance DDR5 32Go (2x16go) 6000MHz", "ram:ddr5-32-fast"),
         ("G.Skill Ripjaws DDR4 16 Go 3200", "ram:ddr4-16"),
         ("Lot de 2 barrettes 8Go DDR4", "ram:ddr4-16"),
     ],
@@ -172,7 +172,7 @@ def test_overrides_replace_reference_price():
         ("Intel Core i7 Processore per sistemi desktop 14700KF 20 core", ["cpu:i7 14700kf"]),
         ("Lot de 4 barrettes mémoires DDR4 3000Mhz soit 32 Go", ["ram:ddr4-32"]),
         ("Ram Lexar 2×16G cl30 ddr5 rgb", ["ram:ddr5-32"]),
-        ("Kit RAM HyperX Fury 2x8 3733 MHz DDR4", ["ram:ddr4-16"]),
+        ("Kit RAM HyperX Fury 2x8 3733 MHz DDR4", ["ram:ddr4-16-fast"]),
         ("Corsair RM 850w", ["psu:850-unknown"]),
         ("Alimentation PC: A650BN Neuve", ["psu:650-unknown"]),
         ("MSI MPG A1000GS PCIE5.1 ATX 3.1 80 Plus Gold Alimentation PC NEUF", ["psu:1000-gold"]),
@@ -206,8 +206,8 @@ def test_real_false_positives_are_rejected(catalog, title):
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        ("Memoria Ram RGB white 16 GB DDR4 3600 MHz pc sobremesa", "ram:ddr4-16"),
-        ("RAM DDR4 64Go (4x16Go) 2400 MHz PC de bureau UDIMM", "ram:ddr4-64"),
+        ("Memoria Ram RGB white 16 GB DDR4 3600 MHz pc sobremesa", "ram:ddr4-16-fast"),
+        ("RAM DDR4 64Go (4x16Go) 2400 MHz PC de bureau UDIMM", "ram:ddr4-64-slow"),
         ("SSD / 1 To / NVME / Windows 11 pro / Excellent état", "ssd:nvme-1000"),
     ],
 )
@@ -244,7 +244,7 @@ def test_kit_ram_type_is_inferred_from_platform(catalog):
     result = catalog.classify(
         "Kit AM4 : 5800x + B550-F ASUS Strix + 16go 3600 MHz Corsair vengeance RS")
     assert result.category is Category.KIT
-    assert keys(result) == ["cpu:ryzen 7 5800x", "motherboard:b550", "ram:ddr4-16"]
+    assert keys(result) == ["cpu:ryzen 7 5800x", "motherboard:b550", "ram:ddr4-16-fast"]
     am5 = catalog.classify("Kit AM5 Ryzen 5 8400F + MSI b650M-B + 16 gb ram + cooler")
     assert "ram:ddr5-16" in keys(am5)
 
@@ -254,3 +254,37 @@ def test_unknown_psu_brand_is_worth_less(catalog):
     generic = catalog.classify("Alimentation 650W 80+ Gold").components[0]
     assert generic.ref_price < branded.ref_price
     assert any("Marque" in note for note in generic.notes)
+
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "RAM DDR4 Corsair LPX 32gb (8x4) 2400 MHz",  # annonce réelle du 30/10/2026
+        "Kit RAM Kingston HyperX Predator 16Go (4x4Go) DDR4 2800MHz",
+        "Lot de 4 barrettes 4Go DDR4",
+    ],
+)
+def test_kits_of_small_sticks_are_rejected(catalog, title):
+    assert catalog.classify(title).category is None
+
+
+def test_ram_speed_and_brand_change_value(catalog):
+    def ram(title):
+        return catalog.classify(title).components[0]
+
+    slow_oem = ram("Barrette mémoire oleane 2x8 go ddr4 2666")
+    standard = ram("Corsair Vengeance LPX 16Go (2x8) DDR4 3200")
+    fast = ram("G.Skill Trident Z 16Go DDR4 3600 CL16")
+    assert (slow_oem.key, standard.key, fast.key) == (
+        "ram:ddr4-16-slow", "ram:ddr4-16", "ram:ddr4-16-fast")
+    assert slow_oem.ref_price < standard.ref_price < fast.ref_price
+    assert any("OEM" in note for note in slow_oem.notes)
+    assert ram("Lot de 2 Barrettes RAM 8 Go DDR4 2666v KINGSTON").key == "ram:ddr4-16-slow"
+
+
+def test_cpu_model_is_not_read_as_ram_speed(catalog):
+    kit = catalog.classify("Kit Ryzen 5 5600 + B550 + 16Go DDR4 3200")
+    assert "ram:ddr4-16" in keys(kit)
+    am5 = catalog.classify("Kit Ryzen 5 7600 + B650 + 32Go DDR5")
+    assert "ram:ddr5-32" in keys(am5)
