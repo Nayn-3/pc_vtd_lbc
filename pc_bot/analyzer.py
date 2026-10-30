@@ -13,7 +13,8 @@ from .pricing import PriceEngine
 from .text import normalize
 
 MIN_PRICE = 5
-# Mots désignant une boîte ; associés à un prix très bas, l'annonce ne vend que l'emballage.
+# Mots désignant une boîte ; associés à un prix très bas, l'annonce ne vend peut-être que
+# l'emballage. Simple avertissement : une vraie carte vendue avec sa boîte reste possible.
 BOX_WORDS = re.compile(r"\b(boite|boitier d origine|box|scatola|caja|karton|verpackung"
                        r"|ovp|emballage|carton)\b")
 BOX_ONLY_RATIO = 0.5
@@ -73,11 +74,6 @@ class Analyzer:
 
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
-            return evaluation
-        if (category is Category.GPU and listing.price < reference.value * BOX_ONLY_RATIO
-                and BOX_WORDS.search(normalize(listing.title))):
-            evaluation.rejection = "prix très bas et « boîte » dans le titre : probablement " \
-                                   "la boîte seule ou une arnaque"
             return evaluation
         evaluation.watchable = (category is not Category.KIT
                                 and condition.status is ConditionStatus.OK)
@@ -186,6 +182,12 @@ class Analyzer:
         if reference.samples < self.prices.min_samples:
             warnings.append(f"Référence estimée : seulement {reference.samples} annonce(s) "
                             "comparable(s) observée(s) pour l'instant.")
+        if (evaluation.classification.category is Category.GPU
+                and listing.price < reference.value * BOX_ONLY_RATIO
+                and BOX_WORDS.search(normalize(listing.title))):
+            warnings.insert(0, "⚠️ POSSIBLEMENT LA BOÎTE SEULE : prix très bas et « boîte » dans "
+                               "le titre. Vérifie les photos et demande au vendeur avant "
+                               "d'acheter.")
         if listing.price < reference.value * 0.4:
             warnings.append("Prix très bas : vérifie le profil du vendeur et paie uniquement "
                             "via la plateforme.")
