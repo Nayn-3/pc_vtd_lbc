@@ -24,7 +24,7 @@ from .models import CATEGORY_LABELS, Category, Evaluation
 from .notifier import build_embed
 from .pricing import PriceEngine
 from .storage import Storage
-from .watches import WatchError, WatchService, WatchStore, build_test_alert
+from .watches import Watch, WatchError, WatchService, WatchStore, build_test_alert
 
 log = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def to_discord_embed(evaluation: Evaluation) -> discord.Embed:
 
 
 class DiscordBot:
-    def __init__(self, settings: Settings, status: Callable[[], str]):
+    def __init__(self, settings: Settings, status: Callable[[list[Watch]], str]):
         config = settings.discord
         self.settings = settings
         self.token: str = config["token"]
@@ -281,7 +281,8 @@ class DiscordBot:
 
         @self.tree.command(name="statut", description="État du bot de recherche")
         async def statut(interaction: discord.Interaction) -> None:
-            await reply(interaction, self.status)
+            # Souhaits lus avec la connexion SQLite de ce thread (pas celle de la recherche).
+            await reply(interaction, lambda: self.status(self._service.store.all()))
 
     def describe_channels(self) -> str:
         channels = self.text_channels()
@@ -387,8 +388,10 @@ def discord_enabled(settings: Settings) -> bool:
     return bool(settings.discord.get("token"))
 
 
-def describe_status(bot: Any) -> str:
-    """Résumé pour /statut à partir de l'objet Bot de la boucle de recherche."""
+def describe_status(bot: Any, user_watches: list[Watch]) -> str:
+    """Résumé pour /statut. Les souhaits Discord sont fournis par le thread du bot Discord :
+    la connexion SQLite de la boucle de recherche ne peut pas être utilisée depuis ce thread.
+    """
     lines = ["**PC Bot** — sources : " + ", ".join(s.name for s in bot.sources)]
     if bot.last_cycle_at:
         lines.append(f"Dernière tournée : {bot.last_cycle_at:%H:%M} — {bot.last_stats.summary()}")
@@ -396,7 +399,7 @@ def describe_status(bot: Any) -> str:
         lines.append("Première tournée en cours…")
     if bot.blocked_sources:
         lines.append("⚠️ En pause (blocage) : " + ", ".join(sorted(bot.blocked_sources)))
-    watches = bot.all_watches()
+    watches = list(bot.config_watches) + list(user_watches)
     users = {w.owner for w in watches}
     lines.append(f"Listes de souhaits : {len(watches)} souhait(s) pour {len(users)} personne(s).")
     return "\n".join(lines)

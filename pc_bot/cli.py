@@ -62,7 +62,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     if settings.discord.get("token"):
         from .discord_bot import DiscordBot, describe_status
 
-        discord_bot = DiscordBot(settings, lambda: describe_status(bot))
+        discord_bot = DiscordBot(settings, lambda watches: describe_status(bot, watches))
         # Quelques secondes pour se connecter, afin que le message de démarrage parte dans
         # #bot-status ; sinon la connexion se termine en arrière-plan.
         if not discord_bot.start(timeout=15):
