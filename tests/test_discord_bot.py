@@ -24,12 +24,36 @@ def test_status_text():
         last_cycle_at = None
         last_stats = None
         blocked_sources = {"leboncoin"}
+        config_watches = []
 
         def all_watches(self):
-            return []
+            raise AssertionError("connexion SQLite d'un autre thread")
 
-    text = describe_status(FakeBot())
+    text = describe_status(FakeBot(), [])
     assert "vinted" in text and "leboncoin" in text and "0 souhait" in text
+
+
+def test_status_works_from_another_thread(tmp_path):
+    """Régression : /statut levait « SQLite objects created in a thread... »."""
+    import threading
+
+    from pc_bot.watches import Watch, WatchStore
+
+    class FakeBot:
+        sources, last_cycle_at, last_stats, blocked_sources = [], None, None, set()
+        config_watches = []
+
+    path = tmp_path / "db.sqlite"
+    WatchStore(path).add(Watch("42", "alice", "rtx 3070", "gpu:rtx 3070", 250))
+    result = {}
+
+    def discord_thread():
+        result["text"] = describe_status(FakeBot(), WatchStore(path).all())
+
+    thread = threading.Thread(target=discord_thread)
+    thread.start()
+    thread.join()
+    assert "1 souhait(s) pour 1 personne(s)" in result["text"]
 
 
 def test_bot_registers_commands(tmp_path, monkeypatch):
