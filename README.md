@@ -257,6 +257,30 @@ privé**, crée en plus un bot Discord (gratuit, environ 5 minutes) :
    **Installation** du portail : scopes `bot` + `applications.commands`, puis réinvite-le
    avec l'Install Link.
 
+**Alertes publiées par le bot.** Une fois connecté, c'est le bot lui-même qui publie les
+alertes dans les salons, retrouvés par leur nom : `#gpu`, `#cpu`, `#carte-mere`, `#ram`,
+`#ssd`, `#alim`, `#kits`, et `#bot-status` pour les messages d'état. Les webhooks
+deviennent facultatifs : ils ne servent plus qu'en secours, si le bot est déconnecté.
+
+Pour ajouter des salons, modifie la section `discord` de `config/config.yaml` :
+
+```yaml
+discord:
+  channels:
+    gpu: cartes-graphiques    # renommer le salon d'une catégorie
+  routes:                     # salons spécialisés, testés avant les catégories
+    - {model: "gpu:rtx 50", channel: rtx-50}
+    - {platform: AM5, channel: am5}
+```
+
+Commandes réservées aux administrateurs (permission « Gérer les salons ») :
+
+| Commande | Effet |
+| --- | --- |
+| `/salons liste` | quel salon reçoit quelle catégorie, et ceux qui sont introuvables |
+| `/salons creer` | crée les salons manquants (le bot doit avoir « Gérer les salons ») |
+| `/salons test` | publie un message de test dans chaque salon |
+
 Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 
 | Commande | Effet |
