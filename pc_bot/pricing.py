@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import statistics
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .catalog import ComponentCatalog
@@ -41,16 +42,32 @@ def stale_observations(storage: Storage, catalog: ComponentCatalog
     return stale
 
 
+@dataclass
+class SellSpeed:
+    days: float
+    sales: int
+
+
 class PriceEngine:
-    def __init__(self, storage: Storage, history_days: int = 30, min_samples: int = 5):
+    def __init__(self, storage: Storage, history_days: int = 30, min_samples: int = 5,
+                 min_sales: int = 3):
         self.storage = storage
         self.history_days = history_days
         self.min_samples = min_samples
+        # Ventes constatées nécessaires avant d'utiliser leur prix comme référence.
+        self.min_sales = min_sales
 
     def _since(self) -> datetime:
         return datetime.now(UTC) - timedelta(days=self.history_days)
 
     def reference(self, component: Component) -> PriceReference:
+        sales = self.storage.sales_since(component.key, self._since())
+        if len(sales) >= self.min_sales:
+            return PriceReference(
+                round(statistics.median(s.price for s in sales), 2),
+                f"médiane de {len(sales)} ventes constatées sur {self.history_days} j",
+                len(sales), from_sales=True,
+            )
         prices = self.storage.prices_since(component.key, self._since())
         if len(prices) >= self.min_samples:
             return PriceReference(
@@ -59,6 +76,13 @@ class PriceEngine:
                 len(prices),
             )
         return PriceReference(component.ref_price, "estimation du catalogue", len(prices))
+
+    def sell_speed(self, model_key: str) -> SellSpeed | None:
+        """Délai médian entre la publication et la disparition des annonces du modèle."""
+        sales = self.storage.sales_since(model_key, self._since())
+        if len(sales) < self.min_sales:
+            return None
+        return SellSpeed(round(statistics.median(s.days_on_market for s in sales), 1), len(sales))
 
     def kit_reference(self, components: list[Component]) -> PriceReference:
         refs = [self.reference(c) for c in components]
