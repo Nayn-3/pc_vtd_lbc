@@ -30,6 +30,17 @@ CREATE TABLE IF NOT EXISTS price_observations (
 );
 CREATE INDEX IF NOT EXISTS idx_observations_model
     ON price_observations (model_key, observed_at);
+-- Compteurs du résumé quotidien, par période de résumé (conservés aux redémarrages).
+CREATE TABLE IF NOT EXISTS report_counters (
+    period TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (period, name)
+);
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
 """
 
 # Colonnes ajoutées après la première version : créées au démarrage si elles manquent.
@@ -215,6 +226,32 @@ class Storage:
             "SELECT source, title, notified_price, url FROM listings WHERE notified_at >= ?"
             " ORDER BY notified_at", (since.isoformat(),))
         return list(rows)
+
+    # -- Résumé quotidien ---------------------------------------------------------------
+
+    def add_counters(self, period: str, increments: dict[str, int]) -> None:
+        with self.conn:
+            for name, value in increments.items():
+                if value:
+                    self.conn.execute(
+                        """INSERT INTO report_counters (period, name, value) VALUES (?, ?, ?)
+                           ON CONFLICT(period, name) DO UPDATE SET value = value + ?""",
+                        (period, name, value, value))
+
+    def counters(self, period: str) -> dict[str, int]:
+        rows = self.conn.execute(
+            "SELECT name, value FROM report_counters WHERE period = ?", (period,))
+        return dict(rows)
+
+    def get_meta(self, key: str) -> str | None:
+        row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
 
     def models_since(self, since: datetime) -> dict[str, list[float]]:
         rows = self.conn.execute(

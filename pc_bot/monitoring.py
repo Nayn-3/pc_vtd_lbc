@@ -4,27 +4,13 @@ from __future__ import annotations
 
 import logging
 import statistics
-from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .analyzer import euros
 
 log = logging.getLogger(__name__)
-
-
-@dataclass
-class DayStats:
-    cycles: int = 0
-    fetched: int = 0
-    analyzed: int = 0
-    deals: int = 0
-    watch_alerts: int = 0
-    sales: int = 0
-    errors: int = 0
-    blocks: Counter[str] = field(default_factory=Counter)
 
 
 def _thousands(value: int) -> str:
@@ -41,11 +27,8 @@ class Monitor:
         self.status = status
         self.storage = storage
         self.now = now
-        self.day = DayStats()
         self.last_ok: dict[str, datetime] = {}
         self.alerted: set[str] = set()
-        self.last_report: datetime | None = None
-        self.started = now()
 
     # -- Santé des sources --------------------------------------------------------------
 
@@ -81,50 +64,66 @@ class Monitor:
 
     # -- Bilan quotidien ----------------------------------------------------------------
 
+    # Compteurs et date du dernier résumé sont en base : un redémarrage ne fait rien perdre
+    # et ne déclenche pas de second résumé. Une période va de l'heure du résumé de la veille
+    # à celle du jour ; l'activité après l'heure du résumé compte pour le lendemain.
+
+    def period(self, now: datetime | None = None) -> str:
+        now = now or self.now()
+        day = now.date()
+        if self.report_hour is not None and now.hour >= self.report_hour:
+            day += timedelta(days=1)
+        return day.isoformat()
+
     def record_cycle(self, stats: Any) -> None:
-        self.day.cycles += 1
-        self.day.fetched += stats.fetched
-        self.day.analyzed += stats.analyzed
-        self.day.deals += stats.outcomes.get("envoyées", 0)
-        self.day.watch_alerts += stats.outcomes.get("alertes perso", 0)
-        self.day.sales += stats.outcomes.get("ventes détectées", 0)
-        self.day.errors += stats.errors
+        self.storage.add_counters(self.period(), {
+            "cycles": 1,
+            "fetched": stats.fetched,
+            "analyzed": stats.analyzed,
+            "deals": stats.outcomes.get("envoyées", 0),
+            "watch_alerts": stats.outcomes.get("alertes perso", 0),
+            "sales": stats.outcomes.get("ventes détectées", 0),
+            "errors": stats.errors,
+        })
 
     def record_block(self, name: str) -> None:
-        self.day.blocks[name] += 1
+        self.storage.add_counters(self.period(), {f"block:{name}": 1})
 
     def report_due(self) -> bool:
         if self.report_hour is None:
             return False
         now = self.now()
-        if now.hour < self.report_hour:
-            return False
-        return self.last_report is None or self.last_report.date() < now.date()
+        return (now.hour >= self.report_hour
+                and self.storage.get_meta("last_report_day") != now.date().isoformat())
 
     def maybe_send_report(self) -> bool:
         if not self.report_due():
             return False
+        now = self.now()
         self.status(self.build_report())
-        self.last_report = self.now()
-        self.day = DayStats()
+        self.storage.set_meta("last_report_day", now.date().isoformat())
+        self.storage.set_meta("last_report_at", now.astimezone(UTC).isoformat())
         return True
 
     def build_report(self) -> str:
         now = self.now()
-        since = self.last_report or self.started
-        day = self.day
+        counters = self.storage.counters(now.date().isoformat())
+        last = self.storage.get_meta("last_report_at")
+        since = datetime.fromisoformat(last) if last else now.astimezone(UTC) - timedelta(days=1)
+        start = now.replace(hour=self.report_hour or 0, minute=0) - timedelta(days=1)
         lines = [
-            f"📊 **Résumé du {now:%d/%m}** (depuis {since:%d/%m %H:%M})",
-            f"• {day.cycles} tournées, {_thousands(day.fetched)} annonces lues, "
-            f"{_thousands(day.analyzed)} analysées",
-            f"• {day.deals} bonnes affaires envoyées, {day.watch_alerts} alertes de souhaits",
-            f"• {day.sales} annonces parties détectées (ventes)",
+            f"📊 **Résumé du {now:%d/%m}** (du {start:%d/%m %H:%M} au {now:%d/%m %H:%M})",
+            f"• {counters.get('cycles', 0)} tournées, {_thousands(counters.get('fetched', 0))} "
+            f"annonces lues, {_thousands(counters.get('analyzed', 0))} analysées",
+            f"• {counters.get('deals', 0)} bonnes affaires envoyées, "
+            f"{counters.get('watch_alerts', 0)} alertes de souhaits",
+            f"• {counters.get('sales', 0)} annonces parties détectées (ventes)",
         ]
-        if day.blocks:
-            lines.append("• Blocages : " + ", ".join(f"{name} ×{n}"
-                                                    for name, n in day.blocks.items()))
-        if day.errors:
-            lines.append(f"• {day.errors} recherches en erreur")
+        blocks = {k.split(":", 1)[1]: v for k, v in counters.items() if k.startswith("block:")}
+        if blocks:
+            lines.append("• Blocages : " + ", ".join(f"{name} ×{n}" for name, n in blocks.items()))
+        if counters.get("errors"):
+            lines.append(f"• {counters['errors']} recherches en erreur")
         # La base stocke des dates UTC : on compare dans le même fuseau.
         deals = self.storage.notified_since(since.astimezone(UTC))
         if deals:
