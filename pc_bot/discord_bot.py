@@ -274,6 +274,20 @@ class DiscordBot:
         self.tree.add_command(group)
         self._register_channel_commands(reply)
 
+        @self.tree.command(name="marche", description="Modèles les plus vus et leurs prix")
+        @app_commands.describe(categorie="filtrer une catégorie", nombre="nombre de lignes",
+                               public="afficher la réponse à tout le salon")
+        @app_commands.choices(categorie=[
+            app_commands.Choice(name=CATEGORY_LABELS[c], value=c.value)
+            for c in Category if c is not Category.KIT
+        ])
+        async def marche(interaction: discord.Interaction,
+                         categorie: app_commands.Choice[str] | None = None,
+                         nombre: app_commands.Range[int, 1, 30] = 15,
+                         public: bool = False) -> None:
+            text = self._service.market_overview(categorie.value if categorie else None, nombre)
+            await interaction.response.send_message(text, ephemeral=not public)
+
         @self.tree.command(name="prix", description="Prix observés pour un modèle")
         @app_commands.describe(modele="ex. rtx 3070, ddr4 16go, b550")
         async def prix(interaction: discord.Interaction, modele: str) -> None:

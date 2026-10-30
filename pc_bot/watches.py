@@ -190,6 +190,33 @@ class WatchService:
         lines = [f"• **{w.query}** jusqu'à {euros(w.max_price)}" for w in watches]
         return "Ta liste de souhaits :\n" + "\n".join(lines)
 
+    def market_overview(self, category: str | None = None, limit: int = 15,
+                        history_days: int = 30) -> str:
+        """Modèles les plus vus avec leurs prix (équivalent de « python -m pc_bot prices »)."""
+        since = datetime.now(UTC) - timedelta(days=history_days)
+        models = self.prices.storage.models_since(since)
+        if category:
+            models = {k: v for k, v in models.items() if k.startswith(category + ":")}
+        if not models:
+            return "Pas encore de prix observés" + (" pour cette catégorie." if category else ".")
+        ranked = sorted(models.items(), key=lambda item: -len(item[1]))[:limit]
+        lines = [f"**Modèles les plus vus ({history_days} j)** — annonces · médiane · minimum"]
+        for key, prices in ranked:
+            line = (f"• **{key.split(':', 1)[1]}** — {len(prices)} · "
+                    f"{euros(statistics.median(prices))} · {euros(min(prices))}")
+            sales = self.prices.storage.sales_since(key, since)
+            if sales:
+                line += (f" · {len(sales)} parties à "
+                         f"{euros(statistics.median(s.price for s in sales))} en "
+                         f"~{statistics.median(s.days_on_market for s in sales):.0f} j")
+            lines.append(line)
+        text = "\n".join(lines)
+        # Limite de 2 000 caractères d'un message Discord.
+        while len(text) > 1900 and len(lines) > 2:
+            lines.pop()
+            text = "\n".join(lines) + "\n…"
+        return text
+
     def price_info(self, model: str, history_days: int = 30) -> str:
         component = self.resolve(model)
         reference = self.prices.reference(component)
