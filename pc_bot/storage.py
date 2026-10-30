@@ -198,6 +198,17 @@ class Storage:
             sales.append(Sale(price, max(0.0, days / 86400)))
         return sales
 
+    def sales_by_model(self, since: datetime) -> dict[str, list[Sale]]:
+        rows = self.conn.execute(
+            """SELECT o.model_key, l.price, COALESCE(l.published_at, l.first_seen), l.gone_at
+               FROM price_observations o JOIN listings l ON l.uid = o.uid
+               WHERE l.gone_at >= ?""", (since.isoformat(),))
+        result: dict[str, list[Sale]] = {}
+        for key, price, start, end in rows:
+            days = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+            result.setdefault(key, []).append(Sale(price, max(0.0, days / 86400)))
+        return result
+
     def notified_since(self, since: datetime) -> list[tuple[str, str, float, str]]:
         """(source, titre, prix, url) des affaires envoyées depuis ``since``."""
         rows = self.conn.execute(
