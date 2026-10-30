@@ -139,6 +139,25 @@ watchlist: []
 discord:
   max_watches_per_user: 3
   max_watch_models: 8
+  # Salons où le bot publie les alertes (nom du salon ou identifiant numérique).
+  # Pour une nouvelle catégorie, ajoute une ligne "categorie: nom-du-salon".
+  # Si le bot n'est pas connecté ou ne trouve pas le salon, le webhook sert de secours.
+  channels:
+    gpu: gpu
+    cpu: cpu
+    motherboard: carte-mere
+    ram: ram
+    ssd: ssd
+    psu: alim
+    kit: kits
+    default: bot-status      # messages d'état, résumé quotidien, catégories sans salon
+    # watch: mes-souhaits    # alertes de la watchlist de config.yaml (facultatif)
+  # Règles plus fines, testées dans l'ordre avant les catégories. Conditions possibles :
+  # model (début de la clé du modèle), platform (AM4, AM5, LGA1700...), category.
+  routes: []
+  #  - {model: "gpu:rtx 50", channel: rtx-50}
+  #  - {platform: AM5, channel: am5}
+  #  - {category: kit, platform: AM4, channel: kits-am4}
 
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
 # pour reconnaître le composant : une recherche large suffit. Les kits sont trouvés par
