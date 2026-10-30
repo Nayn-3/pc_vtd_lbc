@@ -11,9 +11,10 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from ..config import Search
+from ..http import HTTPStatusError
 from ..models import Listing
 from .base import Source, to_float
-from .embedded import collect, next_data
+from .embedded import collect, next_data, walk_dicts
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +89,13 @@ class LeboncoinSource(Source):
                                     headers=headers)
         return response.json().get("ads") or []
 
+    def check_availability(self, listing_id: str, url: str) -> str | None:
+        try:
+            page = self.client.get(url, headers={"Accept": "text/html", "Referer": f"{SITE}/"})
+        except HTTPStatusError as exc:
+            return "gone" if exc.status in (404, 410) else None
+        return availability_from_page(listing_id, page.text)
+
     def build_search_url(self, search: Search) -> str:
         params: dict[str, Any] = {"text": search.query, "sort": "time", "order": "desc"}
         if self.config.get("title_only", True):
@@ -120,6 +128,19 @@ def extract_ads_from_html(page: str) -> list[dict[str, Any]]:
     # Structure de page différente : on cherche toute annonce ayant un identifiant et un titre.
     found = collect(iter([data]), lambda ad: "list_id" in ad and "subject" in ad, "list_id")
     return list(found.values())
+
+
+def availability_from_page(listing_id: str, page: str) -> str | None:
+    data = next_data(page)
+    if data is None:
+        return None  # page inattendue : on ne conclut rien
+    ad = next((d for d in walk_dicts(data) if str(d.get("list_id")) == listing_id), None)
+    if ad is None:
+        return "gone"  # l'annonce n'existe plus (redirection vers une recherche)
+    status = str(ad.get("status") or "active").lower()
+    if status == "active":
+        return "active"
+    return "sold" if "sold" in status else "gone"
 
 
 def ad_attributes(ad: dict[str, Any]) -> dict[str, dict[str, Any]]:

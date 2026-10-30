@@ -1,0 +1,88 @@
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+from pc_bot.models import Category, Component, Listing
+from pc_bot.pricing import PriceEngine
+from pc_bot.sources.leboncoin import availability_from_page as lbc_availability
+from pc_bot.sources.vinted import availability_from_page as vinted_availability
+from pc_bot.storage import Storage
+
+GPU = Component(Category.GPU, "gpu:rtx 3070", "RTX 3070", 300)
+
+
+def age(storage, uid, days):
+    """Fait comme si l'annonce avait été vue pour la première fois il y a ``days`` jours."""
+    when = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    storage.conn.execute("UPDATE listings SET first_seen = ? WHERE uid = ?", (when, uid))
+
+
+def add(storage, uid, price, days_ago=2):
+    listing = Listing("vinted", uid.split(":")[1], "RTX 3070", price, f"https://x/{uid}")
+    storage.save_listing(listing, "gpu")
+    storage.record_price(uid, GPU.key, price)
+    age(storage, uid, days_ago)
+
+
+def test_old_database_is_migrated(tmp_path):
+    path = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE listings (uid TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT"
+                 " NOT NULL, price REAL NOT NULL, url TEXT NOT NULL, category TEXT, first_seen"
+                 " TEXT NOT NULL, last_seen TEXT NOT NULL, notified_price REAL)")
+    conn.execute("INSERT INTO listings VALUES ('vinted:1','vinted','t',1,'u',NULL,'a','a',NULL)")
+    conn.commit()
+    conn.close()
+    storage = Storage(path)
+    columns = {row[1] for row in storage.conn.execute("PRAGMA table_info(listings)")}
+    assert {"gone_at", "gone_status", "last_checked", "notified_at", "published_at"} <= columns
+    assert storage.get_listing("vinted:1").price == 1
+
+
+def test_listings_to_check_and_sales(storage):
+    add(storage, "vinted:1", 250)
+    add(storage, "vinted:2", 260)
+    add(storage, "vinted:3", 270, days_ago=0)  # trop récente pour être revérifiée
+    assert [uid for uid, _ in storage.listings_to_check("vinted", 10)] == ["vinted:1", "vinted:2"]
+    storage.mark_checked("vinted:1", "sold")
+    storage.mark_checked("vinted:2", "active")
+    assert storage.listings_to_check("vinted", 10) == []  # vérifiée il y a moins de 24 h
+    sales = storage.sales_since(GPU.key, datetime.now(UTC) - timedelta(days=30))
+    assert [s.price for s in sales] == [250]
+    assert 1.9 < sales[0].days_on_market < 2.1
+
+
+def test_reference_uses_sales_once_enough(storage):
+    engine = PriceEngine(storage, min_samples=1, min_sales=2)
+    for i, price in enumerate([240, 260, 400, 420]):
+        add(storage, f"vinted:{i}", price, days_ago=3 + i)
+    assert engine.reference(GPU).from_sales is False
+    storage.mark_checked("vinted:0", "sold")
+    storage.mark_checked("vinted:1", "gone")
+    reference = engine.reference(GPU)
+    assert reference.from_sales and reference.value == 250
+    assert "ventes constatées" in reference.source
+    speed = engine.sell_speed(GPU.key)
+    assert speed.sales == 2 and 3 <= speed.days <= 4
+
+
+def test_vinted_availability():
+    assert vinted_availability("12", "https://www.vinted.fr/", "<html>") == "gone"
+    page = '<script>self.__next_f.push([1,"{\\"is_closed\\":true}"])</script>'
+    assert vinted_availability("12", "https://www.vinted.fr/items/12-rtx", page) == "sold"
+    assert vinted_availability("12", "https://www.vinted.fr/items/12-rtx", "<html>") == "active"
+
+
+def test_leboncoin_availability():
+    import json
+
+    def page(ad):
+        data = {"props": {"pageProps": {"ad": ad}}} if ad is not None else {"props": {}}
+        return f'<script id="__NEXT_DATA__">{json.dumps(data)}</script>'
+
+    assert lbc_availability("7", page({"list_id": 7, "subject": "x", "status": "active"})) \
+        == "active"
+    assert lbc_availability("7", page({"list_id": 7, "subject": "x", "status": "sold"})) == "sold"
+    assert lbc_availability("7", page({"list_id": 7, "subject": "x", "status": "deleted"})) \
+        == "gone"
+    assert lbc_availability("7", page(None)) == "gone"
+    assert lbc_availability("7", "<html>captcha</html>") is None

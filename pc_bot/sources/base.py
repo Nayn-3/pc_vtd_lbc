@@ -25,6 +25,10 @@ class Source(ABC):
     def enrich(self, listing: Listing) -> None:  # noqa: B027 - implémentation optionnelle
         """Complète une annonce (description...) avant la décision finale."""
 
+    def check_availability(self, listing_id: str, url: str) -> str | None:
+        """État d'une annonce déjà vue : "active", "sold", "gone" ou None si inconnu."""
+        return None
+
 
 def to_float(value: Any) -> float | None:
     """Convertit "180.0", "180,00 €", 180, {"amount": "180.0"} ou [180] en float."""
