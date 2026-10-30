@@ -15,6 +15,7 @@ from .catalog import ComponentCatalog
 from .config import Search, Settings, parse_searches
 from .http import BlockedError, HTTPStatusError, PoliteClient
 from .models import Evaluation, Listing
+from .monitoring import Monitor
 from .notifier import DiscordNotifier
 from .pricing import PriceEngine
 from .sources import Source
@@ -77,6 +78,8 @@ class Bot:
         self._rotation: dict[str, int] = {}
         self._fast_tick = 0
         self._fast_rotation = 0
+        self.monitor = Monitor(settings.general.get("health") or {}, notifier.status, storage,
+                               now)
 
     @property
     def blocked_sources(self) -> set[str]:
@@ -242,6 +245,8 @@ class Bot:
                     continue
                 failures = 0
                 self._blocked.discard(source.name)
+                if listings:
+                    self.monitor.source_ok(source.name)
                 stats.fetched += len(listings)
                 new = 0
                 for listing in listings:
@@ -262,6 +267,9 @@ class Bot:
             del stats.outcomes["ventes détectées"]
         log.info("%s", stats.summary())
         self.last_stats, self.last_cycle_at = stats, self.now()
+        self.monitor.record_cycle(stats)
+        self.monitor.check_health([source.name for source in self.sources])
+        self.monitor.maybe_send_report()
         return stats
 
     def check_sales(self, source: Source) -> int:
@@ -290,6 +298,7 @@ class Bot:
 
     def _on_blocked(self, source: Source, exc: BlockedError) -> None:
         log.warning("%s", exc)
+        self.monitor.record_block(source.name)
         if source.name not in self._blocked:
             self._blocked.add(source.name)
             self.notifier.status(f"⚠️ {source.name} limite temporairement le bot ({exc}). "
@@ -313,11 +322,14 @@ class Bot:
         general = self.settings.general
         log.info("Recherche lancée sur %s : la première tournée prend 2 à 3 minutes "
                  "(pauses volontaires entre les pages).", ", ".join(s.name for s in self.sources))
+        names = [source.name for source in self.sources]
+        self.monitor.reset(names)
         while True:
             pause = self.seconds_until_awake()
             if pause:
                 log.info("Heures creuses : reprise dans %.0f min", pause / 60)
                 self.sleep(pause)
+                self.monitor.reset(names)
             self.run_cycle()
             delay = general["interval_seconds"] + random.uniform(-general["jitter_seconds"],
                                                                  general["jitter_seconds"])

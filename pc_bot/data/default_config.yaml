@@ -19,6 +19,11 @@ general:
     interval_seconds: 90
     jitter_seconds: 20
     max_searches_per_tick: 2
+  # Surveillance : message Discord (salon par défaut) si une source ne renvoie plus rien,
+  # et résumé quotidien à l'heure indiquée (null pour le désactiver).
+  health:
+    alert_after_minutes: 30
+    daily_report_hour: 21
   # Inclure les PC complets (désactivé : seuls les composants et kits sont notifiés).
   include_full_pcs: false
 

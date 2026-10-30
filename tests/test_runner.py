@@ -53,6 +53,7 @@ def listing(uid, title, price, hours_ago=1, checked=True):
 @pytest.fixture
 def settings():
     raw = load_default_config()
+    raw["general"]["health"] = {"alert_after_minutes": 30, "daily_report_hour": None}
     return Settings(raw["general"], raw["pricing"], raw["http"], raw["sources"],
                     [Search("rtx")], {})
 

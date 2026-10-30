@@ -1,0 +1,70 @@
+from datetime import datetime, timedelta
+
+from pc_bot.models import Listing
+from pc_bot.monitoring import Monitor
+from pc_bot.runner import CycleStats
+
+
+class Clock:
+    def __init__(self):
+        self.now = datetime(2026, 10, 30, 10, 0)
+
+    def __call__(self):
+        return self.now
+
+
+def make(storage, hour=21):
+    clock, messages = Clock(), []
+    monitor = Monitor({"alert_after_minutes": 30, "daily_report_hour": hour},
+                      lambda text: messages.append(text) or True, storage, clock)
+    return monitor, clock, messages
+
+
+def test_silent_source_alerts_once_then_recovers(storage):
+    monitor, clock, messages = make(storage)
+    monitor.reset(["vinted", "leboncoin"])
+    clock.now += timedelta(minutes=20)
+    monitor.source_ok("vinted")
+    clock.now += timedelta(minutes=15)
+    assert monitor.check_health(["vinted", "leboncoin"]) == ["leboncoin"]
+    assert monitor.check_health(["vinted", "leboncoin"]) == []  # une seule alerte
+    assert "leboncoin" in messages[0] and "diagnose" in messages[0]
+    monitor.source_ok("leboncoin")
+    assert messages[-1].startswith("✅ leboncoin")
+
+
+def test_reset_after_quiet_hours_avoids_false_alert(storage):
+    monitor, clock, messages = make(storage)
+    monitor.reset(["vinted"])
+    clock.now += timedelta(hours=5)
+    monitor.reset(["vinted"])
+    assert monitor.check_health(["vinted"]) == []
+
+
+def test_daily_report_once_per_day(storage):
+    monitor, clock, messages = make(storage, hour=21)
+    stats = CycleStats(fetched=1500, analyzed=40, errors=1)
+    stats.outcomes.update({"envoyées": 2, "alertes perso": 1, "ventes détectées": 3})
+    monitor.record_cycle(stats)
+    monitor.record_block("leboncoin")
+    monitor.started = datetime.now() - timedelta(days=1)  # couvre l'envoi réel ci-dessous
+    listing = Listing("vinted", "1", "RTX 3070 Gaming X", 180, "https://x/1")
+    storage.save_listing(listing, "gpu")
+    storage.mark_notified(listing.uid, 180)
+    assert not monitor.maybe_send_report()  # 10 h : trop tôt
+    clock.now = clock.now.replace(hour=21, minute=5)
+    assert monitor.maybe_send_report()
+    report = messages[-1]
+    assert "1 500 annonces lues" in report and "2 bonnes affaires" in report
+    assert "leboncoin ×1" in report and "RTX 3070 Gaming X" in report
+    clock.now += timedelta(hours=1)
+    assert not monitor.maybe_send_report()  # déjà envoyé aujourd'hui
+    clock.now += timedelta(days=1)
+    assert monitor.maybe_send_report()
+    assert monitor.day.cycles == 0
+
+
+def test_report_disabled(storage):
+    monitor, clock, messages = make(storage, hour=None)
+    clock.now = clock.now.replace(hour=23)
+    assert not monitor.maybe_send_report()
