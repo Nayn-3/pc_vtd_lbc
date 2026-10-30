@@ -76,7 +76,13 @@ STORAGE_SIZES = re.compile(r"\b(?:ssd|nvme|hdd|disque|emmc)\b(?:\s+\S+){0,3}"
                            r"|\b\d+\s*(?:go|gb|to|tb)\s+(?:de\s+)?(?:ssd|nvme|hdd)\b")
 RAM_STICKS = re.compile(r"\b([2-8])\s*barrettes?\b|\blot de ([2-8])\b")
 RAM_SIZE = re.compile(r"\b(\d{1,3})\s*(?:go|gb)\b")
-RAM_SPEED = re.compile(r"\b(\d{4})\s*mhz\b|\bddr[45]\s*(\d{4})\b")
+RAM_SPEED = re.compile(r"\b(\d{4})\s*mhz\b|\bddr[45]\s*(\d{4})\b|\bpc[45]\s*(\d{4})[a-z]?\b")
+RAM_SPEED_BARE = re.compile(r"\b(\d{4})[a-z]?\b")
+RAM_VALID_SPEEDS = {
+    "ddr4": {2133, 2400, 2666, 2933, 3000, 3200, 3466, 3600, 3733, 3800, 4000, 4400},
+    "ddr5": {4800, 5200, 5600, 6000, 6200, 6400, 6800, 7200, 7600, 8000},
+}
+CPU_CONTEXT = {"ryzen", "r3", "r5", "r7", "r9", "i3", "i5", "i7", "i9", "core", "intel", "amd"}
 VALID_RAM_SIZES = {16, 24, 32, 48, 64, 96, 128}
 
 SSD_WORD = re.compile(
@@ -263,12 +269,17 @@ class ComponentCatalog:
             return []
         cfg = self.data["ram"]
         text = STORAGE_SIZES.sub(" ", text)
-        sizes = [int(n) * int(s) for n, s in RAM_KIT.findall(text) if int(n) > 1]
+        kits = [(int(n), int(s)) for n, s in RAM_KIT.findall(text) if int(n) > 1]
+        sizes = [n * s for n, s in kits]
         if not sizes:
             sizes = [int(s) for s in RAM_SIZE.findall(text)]
             sticks = RAM_STICKS.search(text)
             if sticks and len(sizes) == 1 and sizes[0] <= 16 and not RAM_TOTAL.search(text):
-                sizes = [sizes[0] * int(sticks.group(1) or sticks.group(2))]
+                kits = [(int(sticks.group(1) or sticks.group(2)), sizes[0])]
+                sizes = [kits[0][0] * sizes[0]]
+        # 8 x 4 Go ou 4 x 4 Go : trop de petites barrettes pour une carte mère à 4 slots.
+        if any(n > cfg["max_sticks"] or s < cfg["min_stick_gb"] for n, s in kits):
+            return []
         sizes = [s for s in sizes if s in VALID_RAM_SIZES
                  and cfg["min_capacity_gb"] <= s <= cfg["max_capacity_gb"]]
         if not sizes:
@@ -277,12 +288,25 @@ class ComponentCatalog:
         notes = []
         if not type_match:
             notes.append(f"Type de mémoire non précisé : {ddr.upper()} déduit de la plateforme.")
-        speed = RAM_SPEED.search(text)
+        price = cfg["price_per_gb"][ddr] * capacity
+        key, label = f"{ddr}-{capacity}", f"{ddr.upper()} {capacity} Go"
+        speed = _ram_speed(text, ddr)
         if speed:
-            notes.append(f"Fréquence annoncée : {speed.group(1) or speed.group(2)} MHz.")
-        return [self._component(Category.RAM, f"{ddr}-{capacity}",
-                                f"{ddr.upper()} {capacity} Go",
-                                cfg["price_per_gb"][ddr] * capacity, ddr.upper(), notes)]
+            label += f" {speed} MHz"
+            tiers = cfg["speed_tiers"][ddr]
+            tier = "slow" if speed < tiers["slow"] else "fast" if speed >= tiers["fast"] else None
+            if tier:
+                # Historique de prix séparé : la DDR4 2666 ne vaut pas la DDR4 3600.
+                key += f"-{tier}"
+                price *= cfg["speed_multiplier"][tier]
+                notes.append("Fréquence basse : moins recherchée par les joueurs, revente plus "
+                             "difficile." if tier == "slow" else "Fréquence élevée : recherchée "
+                             "pour le gaming.")
+        brands = "|".join(map(re.escape, cfg["gaming_brands"]))
+        if not re.search(rf"\b({brands})\b", text):
+            price *= cfg["oem_multiplier"]
+            notes.append("Barrettes OEM ou de marque peu connue : moins attractives à la revente.")
+        return [self._component(Category.RAM, key, label, price, ddr.upper(), notes)]
 
     def find_ssds(self, text: str) -> list[Component]:
         if not SSD_WORD.search(text) or SSD_EXCLUDE.search(text):
@@ -404,6 +428,20 @@ class ComponentCatalog:
         if len(found[primary]) > 1:
             return Classification(None, rejection="plusieurs modèles cités dans le titre")
         return Classification(primary, found[primary])
+
+
+def _ram_speed(text: str, ddr: str) -> int | None:
+    """Fréquence de la RAM : forme explicite d'abord, sinon un nombre seul plausible."""
+    match = RAM_SPEED.search(text)
+    if match:
+        return int(next(g for g in match.groups() if g))
+    for match in RAM_SPEED_BARE.finditer(text):
+        speed = int(match.group(1))
+        # "Ryzen 5 5600" n'est pas une fréquence de DDR5.
+        if speed in RAM_VALID_SPEEDS[ddr] and not set(preceding_words(text, match.start(), 2)) \
+                & CPU_CONTEXT:
+            return speed
+    return None
 
 
 def _platform_ddr(components: list[Component]) -> str:

@@ -251,6 +251,19 @@ ram:
     ddr5: 8.5
   min_capacity_gb: 16
   max_capacity_gb: 128
+  # Barrettes de moins de 8 Go ou plus de 4 barrettes : rejetées (peu d'emplacements).
+  min_stick_gb: 8
+  max_sticks: 4
+  # Vitesse (MHz) : en dessous de "slow" décote, à partir de "fast" bonus.
+  speed_tiers:
+    ddr4: {slow: 3000, fast: 3600}
+    ddr5: {slow: 5600, fast: 6000}
+  speed_multiplier: {slow: 0.8, fast: 1.1}
+  # Barrettes OEM ou de marque peu connue : moins recherchées par les joueurs.
+  oem_multiplier: 0.85
+  gaming_brands: [corsair, vengeance, dominator, g skill, gskill, trident, ripjaws, flare,
+                  kingston fury, fury, hyperx, ballistix, crucial pro, teamgroup, t force,
+                  patriot, viper, xpg, lexar ares, lexar thor, thermaltake, pny xlr8, xlr8]
 
 ssd:
   # Prix au To (NVMe vs SATA), capacité minimale retenue.
