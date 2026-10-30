@@ -42,7 +42,7 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     bot = DiscordBot(settings, lambda: "ok")
     names = {command.qualified_name for command in bot.tree.walk_commands()}
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
-            "statut"} <= names
+            "statut", "salons liste", "salons creer", "salons test"} <= names
 
 
 def test_ssl_certificates_default_to_certifi(tmp_path, monkeypatch):
@@ -105,3 +105,32 @@ def test_stop_survives_second_ctrl_c(tmp_path, monkeypatch):
                         or Interrupted())
     bot.stop()  # ne lève rien
     loop.call_soon_threadsafe(loop.stop)
+
+
+def test_resolve_channel_by_name_or_id():
+    from types import SimpleNamespace
+
+    from pc_bot.discord_bot import resolve_channel
+
+    channels = [SimpleNamespace(id=1, name="gpu"), SimpleNamespace(id=2, name="carte-mere")]
+    assert resolve_channel(channels, "#Carte-Mere").id == 2
+    assert resolve_channel(channels, "1").name == "gpu"
+    assert resolve_channel(channels, "ram") is None
+
+
+def test_channel_labels_lists_categories_and_routes():
+    from pc_bot.discord_bot import channel_labels
+
+    rows = channel_labels({"channels": {"gpu": "gpu", "default": "bot-status", "watch": None},
+                           "routes": [{"platform": "AM5", "channel": "am5"}]})
+    assert rows == [("Carte graphique", "gpu"), ("État du bot / défaut", "bot-status"),
+                    ("Règle (platform=AM5)", "am5")]
+
+
+def test_default_channels_match_the_server_layout():
+    from pc_bot.config import load_default_config
+
+    channels = load_default_config()["discord"]["channels"]
+    assert {channels[k] for k in ("gpu", "cpu", "motherboard", "ram", "ssd", "psu", "kit",
+                                  "default")} == {"gpu", "cpu", "carte-mere", "ram", "ssd",
+                                                  "alim", "kits", "bot-status"}

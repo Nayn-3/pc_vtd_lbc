@@ -414,6 +414,8 @@ def build_bot(settings: Settings) -> Bot:
             # Une source peut surcharger les réglages HTTP (ex. sources.leboncoin.http.impersonate).
             client = PoliteClient(name, **{**settings.http, **config.get("http", {})})
             sources.append(SOURCE_TYPES[name](client, config))
-    return Bot(settings, sources, analyzer, storage, DiscordNotifier(settings.webhooks),
+    notifier = DiscordNotifier(settings.webhooks, channels=settings.discord.get("channels"),
+                               routes=settings.discord.get("routes"))
+    return Bot(settings, sources, analyzer, storage, notifier,
                watch_store=WatchStore(settings.general["database"]),
                config_watches=config_watches(catalog, settings))

@@ -99,10 +99,49 @@ def build_embed(evaluation: Evaluation) -> dict[str, Any]:
     return embed
 
 
+# Envoie dans un salon via le bot Discord : (salon, fiche ou None, texte ou None) -> envoyé ?
+ChannelSender = Callable[[str, "dict[str, Any] | None", "str | None"], bool]
+
+
+def _rule_matches(rule: dict[str, Any], evaluation: Evaluation) -> bool:
+    """Une règle de routage : toutes ses conditions (model, platform, category) doivent valoir."""
+    components = evaluation.classification.components
+    category = evaluation.classification.category
+    checks = []
+    if "model" in rule:
+        checks.append(any(c.key.startswith(str(rule["model"]).lower()) for c in components))
+    if "platform" in rule:
+        checks.append(any((c.platform or "").lower() == str(rule["platform"]).lower()
+                          for c in components))
+    if "category" in rule:
+        checks.append(category is not None and category.value == rule["category"])
+    return bool(checks) and all(checks)
+
+
+def channel_for(evaluation: Evaluation, channels: dict[str, Any],
+                routes: list[dict[str, Any]]) -> str | None:
+    """Salon cible : règles fines d'abord, puis souhaits, catégorie, et salon par défaut."""
+    for rule in routes:
+        if rule.get("channel") and _rule_matches(rule, evaluation):
+            return str(rule["channel"])
+    if evaluation.watch and channels.get("watch"):
+        return str(channels["watch"])
+    category = evaluation.classification.category
+    target = channels.get(category.value) if category is not None else None
+    target = target or channels.get("default")
+    return str(target) if target else None
+
+
 class DiscordNotifier:
-    def __init__(self, webhooks: dict[str, str], *, post: Callable[..., Any] | None = None,
+    def __init__(self, webhooks: dict[str, str], *, channels: dict[str, Any] | None = None,
+                 routes: list[dict[str, Any]] | None = None,
+                 post: Callable[..., Any] | None = None,
                  sleep: Callable[[float], None] = time.sleep):
         self.webhooks = webhooks
+        self.channels = channels or {}
+        self.routes = routes or []
+        # Branché au démarrage du bot Discord ; les webhooks servent alors de secours.
+        self.channel_sender: ChannelSender | None = None
         self.post = post or requests.post
         self.sleep = sleep
 
@@ -131,14 +170,23 @@ class DiscordNotifier:
         return False
 
     def notify(self, evaluation: Evaluation) -> bool:
+        embed = build_embed(evaluation)
+        if self.channel_sender is not None:
+            channel = channel_for(evaluation, self.channels, self.routes)
+            if channel and self.channel_sender(channel, embed, None):
+                return True
         url = (evaluation.watch and self.webhooks.get("watch")) or self.webhook_for(
             evaluation.classification.category)
         if not url:
-            log.warning("Aucun webhook Discord configuré pour %s",
+            log.warning("Alerte %s non envoyée : ni salon joignable par le bot, ni webhook",
                         evaluation.classification.category)
             return False
-        return self._send(url, {"username": "PC Bot", "embeds": [build_embed(evaluation)]})
+        return self._send(url, {"username": "PC Bot", "embeds": [embed]})
 
     def status(self, message: str) -> bool:
+        default = self.channels.get("default")
+        if self.channel_sender is not None and default:
+            if self.channel_sender(str(default), None, message):
+                return True
         url = self.webhooks.get("default")
         return bool(url) and self._send(url, {"username": "PC Bot", "content": message})

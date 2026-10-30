@@ -79,3 +79,43 @@ def test_watch_alerts_use_their_own_channel(analyzer):
     url, payload = calls[0]
     assert url == "https://hook/watch"
     assert payload["embeds"][0]["title"].startswith("⭐ 🎮")
+
+
+CHANNELS = {"gpu": "gpu", "cpu": "cpu", "motherboard": "carte-mere", "kit": "kits",
+            "default": "bot-status"}
+
+
+def test_alerts_go_to_category_channel_through_the_bot(analyzer):
+    sent = []
+    notifier = DiscordNotifier({"gpu": "https://hook/gpu"}, channels=CHANNELS,
+                               post=lambda *a, **k: Response(204))
+    notifier.channel_sender = lambda channel, embed, content: sent.append(
+        (channel, embed, content)) or True
+    assert notifier.notify(deal(analyzer))
+    assert notifier.status("✅ démarré")
+    assert [(c, bool(e), t) for c, e, t in sent] == [("gpu", True, None),
+                                                     ("bot-status", False, "✅ démarré")]
+
+
+def test_routes_take_precedence(analyzer):
+    from pc_bot.notifier import channel_for
+
+    routes = [{"model": "gpu:rtx 50", "channel": "rtx-50"},
+              {"platform": "AM5", "category": "kit", "channel": "kits-am5"}]
+    rtx50 = deal(analyzer, "RTX 5070 Ti Gaming", 480)
+    rtx30 = deal(analyzer)
+    kit = deal(analyzer, "Kit Ryzen 5 7600 + B650 + 32Go DDR5", 280)
+    assert channel_for(rtx50, CHANNELS, routes) == "rtx-50"
+    assert channel_for(rtx30, CHANNELS, routes) == "gpu"
+    assert channel_for(kit, CHANNELS, routes) == "kits-am5"
+    assert channel_for(kit, CHANNELS, []) == "kits"
+
+
+def test_webhook_is_the_fallback_when_the_bot_fails(analyzer):
+    calls = []
+    notifier = DiscordNotifier({"gpu": "https://hook/gpu"}, channels=CHANNELS,
+                               post=lambda url, json, timeout: calls.append(url)
+                               or Response(204))
+    notifier.channel_sender = lambda channel, embed, content: False
+    assert notifier.notify(deal(analyzer))
+    assert calls == ["https://hook/gpu"]

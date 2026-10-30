@@ -10,7 +10,7 @@ import asyncio
 import logging
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import certifi
@@ -20,13 +20,36 @@ from discord import app_commands
 from .analyzer import Analyzer
 from .catalog import ComponentCatalog
 from .config import Settings
-from .models import Evaluation
+from .models import CATEGORY_LABELS, Category, Evaluation
 from .notifier import build_embed
 from .pricing import PriceEngine
 from .storage import Storage
 from .watches import WatchError, WatchService, WatchStore, build_test_alert
 
 log = logging.getLogger(__name__)
+
+
+def resolve_channel(channels: Iterable[Any], ref: str) -> Any | None:
+    """Salon désigné par son identifiant numérique ou son nom (« #gpu », « carte-mere »)."""
+    ref = str(ref).strip().lstrip("#")
+    for channel in channels:
+        if ref.isdigit() and channel.id == int(ref):
+            return channel
+        if not ref.isdigit() and channel.name.lower() == ref.lower():
+            return channel
+    return None
+
+
+def channel_labels(config: dict[str, Any]) -> list[tuple[str, str]]:
+    """(usage, salon) pour chaque salon configuré : catégories, souhaits, défaut, règles."""
+    labels = {c.value: CATEGORY_LABELS[c] for c in Category}
+    labels.update({"watch": "Liste de souhaits (config.yaml)", "default": "État du bot / défaut"})
+    rows = [(labels.get(key, key), str(ref)) for key, ref in (config.get("channels") or {}).items()
+            if ref]
+    for rule in config.get("routes") or []:
+        conditions = ", ".join(f"{k}={v}" for k, v in rule.items() if k != "channel")
+        rows.append((f"Règle ({conditions})", str(rule.get("channel"))))
+    return rows
 
 
 def to_discord_embed(evaluation: Evaluation) -> discord.Embed:
@@ -107,6 +130,36 @@ class DiscordBot:
             logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 
     # -- Alertes (appelées depuis la boucle de recherche) ------------------------------------
+
+    # -- Publication dans les salons (appelée depuis la boucle de recherche) ----------------
+
+    def text_channels(self) -> list[Any]:
+        guilds = self.client.guilds
+        if self.guild_id:
+            guilds = [g for g in guilds if g.id == self.guild_id] or guilds
+        return [channel for guild in guilds for channel in guild.text_channels]
+
+    def send_to_channel(self, ref: str, embed: dict[str, Any] | None,
+                        content: str | None) -> bool:
+        if not self._ready.is_set() or self._loop is None:
+            return False
+        channel = resolve_channel(self.text_channels(), ref)
+        if channel is None:
+            log.warning("Salon « %s » introuvable sur le serveur : webhook de secours utilisé",
+                        ref)
+            return False
+        future = asyncio.run_coroutine_threadsafe(
+            channel.send(content=content,
+                         embed=discord.Embed.from_dict(embed) if embed else None),
+            self._loop,
+        )
+        try:
+            future.result(30)
+            return True
+        except Exception as exc:  # noqa: BLE001 - le webhook prend le relais
+            log.warning("Envoi impossible dans #%s (%s) : webhook de secours utilisé",
+                        channel.name, exc)
+            return False
 
     def send_alert(self, owner: str, evaluation: Evaluation) -> bool:
         if not self._ready.is_set() or self._loop is None:
@@ -219,6 +272,7 @@ class DiscordBot:
                     if current.lower() in w.query.lower()][:25]
 
         self.tree.add_command(group)
+        self._register_channel_commands(reply)
 
         @self.tree.command(name="prix", description="Prix observés pour un modèle")
         @app_commands.describe(modele="ex. rtx 3070, ddr4 16go, b550")
@@ -228,6 +282,77 @@ class DiscordBot:
         @self.tree.command(name="statut", description="État du bot de recherche")
         async def statut(interaction: discord.Interaction) -> None:
             await reply(interaction, self.status)
+
+    def describe_channels(self) -> str:
+        channels = self.text_channels()
+        lines = ["**Salons des alertes** :"]
+        for usage, ref in channel_labels(self.settings.discord):
+            found = resolve_channel(channels, ref)
+            lines.append(f"{'✅' if found else '❌'} {usage} → #{ref.lstrip('#')}"
+                         + ("" if found else " (introuvable)"))
+        if self.settings.webhooks:
+            lines.append(f"Webhooks de secours configurés : {len(self.settings.webhooks)}.")
+        return "\n".join(lines)
+
+    def _register_channel_commands(self, reply: Callable[..., Any]) -> None:
+        salons = app_commands.Group(
+            name="salons", description="Salons où le bot publie les alertes",
+            default_permissions=discord.Permissions(manage_channels=True),
+        )
+
+        @salons.command(name="liste", description="Voir quel salon reçoit quelle catégorie")
+        async def liste(interaction: discord.Interaction) -> None:
+            await reply(interaction, self.describe_channels)
+
+        @salons.command(name="creer", description="Créer les salons manquants")
+        async def creer(interaction: discord.Interaction) -> None:
+            await interaction.response.defer(ephemeral=True)
+            guild = interaction.guild
+            if guild is None:
+                await interaction.followup.send("À utiliser sur le serveur.", ephemeral=True)
+                return
+            existing = list(guild.text_channels)
+            # Les nouveaux salons rejoignent la catégorie Discord des salons existants.
+            refs = [ref for _, ref in channel_labels(self.settings.discord)]
+            parent = next((c.category for c in existing
+                           if c.category and any(resolve_channel([c], ref) for ref in refs)),
+                          None)
+            created, missing = [], []
+            for _, ref in channel_labels(self.settings.discord):
+                name = ref.lstrip("#")
+                if name.isdigit() or resolve_channel(existing, name) or name in created:
+                    continue
+                try:
+                    channel = await guild.create_text_channel(name, category=parent)
+                    existing.append(channel)
+                    created.append(name)
+                except discord.Forbidden:
+                    missing.append(name)
+            message = (f"✅ Salons créés : {', '.join('#' + n for n in created)}." if created
+                       else "Tous les salons existent déjà.")
+            if missing:
+                message += (f"\n❌ Impossible de créer {', '.join('#' + n for n in missing)} : "
+                            "donne au bot la permission « Gérer les salons ».")
+            await interaction.followup.send(message, ephemeral=True)
+
+        @salons.command(name="test", description="Publier un message de test dans chaque salon")
+        async def test(interaction: discord.Interaction) -> None:
+            await interaction.response.defer(ephemeral=True)
+            channels = self.text_channels()
+            results = []
+            for usage, ref in channel_labels(self.settings.discord):
+                channel = resolve_channel(channels, ref)
+                if channel is None:
+                    results.append(f"❌ {usage} → #{ref} introuvable")
+                    continue
+                try:
+                    await channel.send(f"🧪 Test : ce salon reçoit « {usage} ».")
+                    results.append(f"✅ {usage} → #{channel.name}")
+                except discord.HTTPException as exc:
+                    results.append(f"❌ {usage} → #{channel.name} : {exc.text[:80]}")
+            await interaction.followup.send("\n".join(results), ephemeral=True)
+
+        self.tree.add_command(salons)
 
     @property
     def _service(self) -> WatchService:
