@@ -251,7 +251,11 @@ privé**, crée en plus un bot Discord (gratuit, environ 5 minutes) :
    - facultatif : clic droit sur un salon → **Copier l'identifiant du salon** →
      `DISCORD_WATCH_CHANNEL_ID=...`, utilisé quand quelqu'un a fermé ses messages
      privés (le bot l'y mentionne).
-5. Relance le bot : « Bot Discord connecté » apparaît dans le terminal.
+5. Relance le bot : « Bot Discord connecté » apparaît dans le terminal. Vérifie que le bot
+   apparaît dans la **liste des membres** du serveur : sinon il n'a été autorisé que pour
+   les commandes (erreur 50278) et ne peut envoyer aucun message privé. Dans ce cas, onglet
+   **Installation** du portail : scopes `bot` + `applications.commands`, puis réinvite-le
+   avec l'Install Link.
 
 Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 

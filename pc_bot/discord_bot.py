@@ -235,8 +235,9 @@ class DiscordBot:
         return self.service
 
 
-# Code d'erreur Discord « Cannot send messages to this user » (messages privés fermés).
-DM_CLOSED = 50007
+# Codes d'erreur Discord pour les messages privés.
+DM_CLOSED = 50007  # « Cannot send messages to this user » : messages privés fermés
+NO_MUTUAL_GUILD = 50278  # le bot n'est pas membre d'un serveur commun
 
 
 def dm_error_message(exc: discord.HTTPException) -> str:
@@ -246,6 +247,13 @@ def dm_error_message(exc: discord.HTTPException) -> str:
                 "(autoriser les membres des serveurs), et **clic droit sur le serveur → "
                 "Paramètres de confidentialité → Messages privés**. Vérifie aussi que tu n'as "
                 "pas bloqué le bot.")
+    if exc.code == NO_MUTUAL_GUILD:
+        return ("❌ Le bot n'est pas **membre** du serveur (code 50278) : il a été autorisé "
+                "pour les commandes seulement. Sur discord.com/developers/applications → ton "
+                "application → **Installation**, mets les scopes **bot** et "
+                "**applications.commands** (permissions View Channels, Send Messages, Embed "
+                "Links), enregistre, puis ouvre l'**Install Link** et ajoute-le à ton serveur. "
+                "Il doit ensuite apparaître dans la liste des membres.")
     return (f"❌ Erreur Discord inattendue (HTTP {exc.status}, code {exc.code}) : "
             f"{exc.text[:300]}\nTransmets ce message pour correction.")
 
