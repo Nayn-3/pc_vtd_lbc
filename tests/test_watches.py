@@ -52,6 +52,26 @@ def test_price_info(service):
     assert "RTX 3070" in info and "1 annonces vues" in info
 
 
+def test_market_overview(service):
+    storage = service.prices.storage
+    for i, (key, price) in enumerate([("gpu:rtx 3070", 300), ("gpu:rtx 3070", 280),
+                                      ("gpu:rtx 3070", 260), ("ram:ddr4-16", 80)]):
+        storage.record_price(f"vinted:{i}", key, price)
+    text = service.market_overview()
+    lines = text.splitlines()
+    assert lines[1] == "• **rtx 3070** — 3 · 280 € · 260 €"
+    assert "ddr4-16" in lines[2]
+    assert "ddr4" not in service.market_overview("gpu")
+    assert service.market_overview("psu").startswith("Pas encore")
+
+
+def test_market_overview_fits_in_a_discord_message(service):
+    storage = service.prices.storage
+    for i in range(60):
+        storage.record_price(f"vinted:{i}", f"gpu:modèle très long numéro {i:02d}", 100)
+    assert len(service.market_overview(limit=60)) < 2000
+
+
 def test_watch_searches_merge_users_on_same_model():
     watches = [Watch("1", "a", "rtx 3070", "gpu:rtx 3070", 250),
                Watch("2", "b", "RTX 3070", "gpu:rtx 3070", 300),

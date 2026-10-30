@@ -290,6 +290,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
 | `/souhait test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |
 | `/prix modele:rtx 3070` | prix de référence et prix observés |
+| `/marche` | modèles les plus vus avec médiane, minimum et ventes (catégorie et nombre de lignes en option) |
 | `/statut` | dernière tournée, sources en pause, nombre de souhaits |
 
 Chaque modèle surveillé ajoute une recherche : 3 souhaits par personne et 8 modèles
