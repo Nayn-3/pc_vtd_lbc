@@ -216,4 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
                 "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose,
                 "clean-history": cmd_clean_history}
-    return commands[args.command](settings, args)
+    try:
+        return commands[args.command](settings, args)
+    except BrokenPipeError:
+        # Sortie coupée par un « | head » : rien d'anormal.
+        sys.stderr.close()
+        return 0

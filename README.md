@@ -303,6 +303,25 @@ searches:                       # remplace entièrement la liste des recherches
   - {query: "b550", max_price: 150}
 ```
 
+### Marge nette, ventes constatées et surveillance
+
+- **Marge nette** : chaque alerte indique le coût réel (prix + frais acheteur Vinted ou
+  Leboncoin + port estimé) et la marge nette en revendant un peu sous le prix du marché
+  (`pricing.costs`). Une affaire doit dépasser `pricing.min_net_margin` (15 € par défaut).
+- **Ventes constatées** : à chaque tournée, le bot revérifie quelques annonces déjà vues
+  (`availability_checks_per_cycle`). Celles qui sont vendues ou retirées donnent le **prix
+  auquel les modèles partent vraiment** et **en combien de jours** ; dès 3 ventes
+  (`pricing.min_sales`), ce prix sert de référence. Visible dans les fiches,
+  `python -m pc_bot prices` et `/prix`.
+- **Voie rapide** : entre deux tournées, les recherches des listes de souhaits sont
+  relancées toutes les ~90 s (Leboncoin ~3 min) — `general.watch_fast_lane`.
+- **Surveillance** : message dans le salon par défaut si une source ne renvoie plus rien
+  depuis 30 min, puis quand elle repart ; **résumé quotidien** à 21 h (affaires du jour,
+  ventes, blocages, modèles qui partent le plus vite) — `general.health`.
+
+Après une mise à jour qui change la reconnaissance des modèles, lance
+`python -m pc_bot clean-history` pour rattacher l'historique aux nouvelles clés.
+
 ### Liste de souhaits (achats pour toi)
 
 Pour un composant que tu veux acheter pour toi, peu importe la marge à la revente :
