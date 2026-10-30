@@ -288,3 +288,26 @@ def test_cpu_model_is_not_read_as_ram_speed(catalog):
     assert "ram:ddr4-16" in keys(kit)
     am5 = catalog.classify("Kit Ryzen 5 7600 + B650 + 32Go DDR5")
     assert "ram:ddr5-32" in keys(am5)
+
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Je vends un nvidia rtx 3060 8 go", "gpu:rtx 3060 8gb"),  # annonce réelle
+        ("Gigabyte RTX 3060 EAGLE OC 12Go", "gpu:rtx 3060"),
+        ("RTX 4060 Ti 16 Go Asus Dual", "gpu:rtx 4060 ti 16gb"),
+        ("Asus DUAL Radeon RX 9060 XT 16gb blanche", "gpu:rx 9060 xt 16gb"),
+        ("RX 9060 XT 8Go", "gpu:rx 9060 xt"),
+    ],
+)
+def test_gpu_memory_variants(catalog, title, expected):
+    assert keys(catalog.classify(title)) == [expected]
+
+
+def test_gpu_variant_value_and_warning(catalog):
+    small = catalog.classify("RTX 3060 8 Go").components[0]
+    usual = catalog.classify("RTX 3060").components[0]
+    assert small.ref_price < usual.ref_price
+    assert small.label == "RTX 3060 8 Go"
+    assert any("8 Go" in note for note in usual.notes)
