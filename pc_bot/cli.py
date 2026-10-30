@@ -145,8 +145,14 @@ def cmd_prices(settings: Settings, args: argparse.Namespace) -> int:
     if not models:
         print("Pas encore d'historique : laisse tourner le bot quelques heures.")
     for key, prices in sorted(models.items(), key=lambda item: -len(item[1])):
-        print(f"{key:32} {len(prices):4d} annonces  médiane {euros(statistics.median(prices)):>8}"
-              f"  min {euros(min(prices)):>8}")
+        line = (f"{key:32} {len(prices):4d} annonces  médiane {euros(statistics.median(prices)):>8}"
+                f"  min {euros(min(prices)):>8}")
+        sales = storage.sales_since(key, since)
+        if sales:
+            sold = statistics.median(s.price for s in sales)
+            days = statistics.median(s.days_on_market for s in sales)
+            line += f"  | {len(sales)} parties à {euros(sold)} en ~{days:.0f} j"
+        print(line)
     storage.close()
     return 0
 

@@ -171,6 +171,11 @@ class Analyzer:
                            + ".")
         for component in components:
             reasons.extend(component.notes)
+        if evaluation.classification.category is not Category.KIT:
+            speed = self.prices.sell_speed(components[0].key)
+            if speed:
+                reasons.append(f"Se revend en ~{speed.days:.0f} jour(s) d'après {speed.sales} "
+                               "annonces parties récemment.")
         if condition:
             reasons.extend(condition.positives)
             reasons.extend(f"Défaut réparable : {issue}" for issue in condition.issues)

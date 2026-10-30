@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .models import Listing
@@ -32,6 +32,24 @@ CREATE INDEX IF NOT EXISTS idx_observations_model
     ON price_observations (model_key, observed_at);
 """
 
+# Colonnes ajoutées après la première version : créées au démarrage si elles manquent.
+LISTING_COLUMNS = {
+    "published_at": "TEXT",
+    # Suivi des annonces parties : dernière vérification, date et nature de la disparition.
+    "last_checked": "TEXT",
+    "gone_at": "TEXT",
+    "gone_status": "TEXT",
+    "notified_at": "TEXT",
+}
+
+
+@dataclass
+class Sale:
+    """Annonce d'un modèle suivi qui a disparu (vendue ou retirée)."""
+
+    price: float
+    days_on_market: float
+
 
 @dataclass
 class StoredListing:
@@ -52,6 +70,11 @@ class Storage:
         # WAL : le bot Discord lit la base pendant que la boucle de recherche écrit.
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
+        existing = {row[1] for row in self.conn.execute("PRAGMA table_info(listings)")}
+        with self.conn:
+            for column, kind in LISTING_COLUMNS.items():
+                if column not in existing:
+                    self.conn.execute(f"ALTER TABLE listings ADD COLUMN {column} {kind}")
 
     def close(self) -> None:
         self.conn.close()
@@ -67,18 +90,22 @@ class Storage:
         with self.conn:
             self.conn.execute(
                 """INSERT INTO listings (uid, source, title, price, url, category, first_seen,
-                                         last_seen)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                         last_seen, published_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(uid) DO UPDATE SET
                        title = excluded.title, price = excluded.price,
-                       category = excluded.category, last_seen = excluded.last_seen""",
+                       category = excluded.category, last_seen = excluded.last_seen,
+                       published_at = COALESCE(listings.published_at, excluded.published_at)""",
                 (listing.uid, listing.source, listing.title, listing.price, listing.url,
-                 category, now, now),
+                 category, now, now,
+                 listing.published_at.isoformat() if listing.published_at else None),
             )
 
     def mark_notified(self, uid: str, price: float) -> None:
         with self.conn:
-            self.conn.execute("UPDATE listings SET notified_price = ? WHERE uid = ?", (price, uid))
+            self.conn.execute(
+                "UPDATE listings SET notified_price = ?, notified_at = ? WHERE uid = ?",
+                (price, _now(), uid))
 
     def record_price(self, uid: str, model_key: str, price: float,
                      observed_at: datetime | None = None) -> None:
@@ -124,6 +151,59 @@ class Storage:
             self.conn.execute(
                 "DELETE FROM price_observations WHERE uid = ? AND model_key = ?", (uid, model_key)
             )
+
+    # -- Suivi des annonces parties -----------------------------------------------------
+
+    def listings_to_check(self, source: str, limit: int, min_age_hours: float = 12,
+                          recheck_hours: float = 24, max_age_days: int = 30
+                          ) -> list[tuple[str, str]]:
+        """(uid, url) d'annonces de modèles suivis à revérifier, les moins récemment vues."""
+        now = datetime.now(UTC)
+        rows = self.conn.execute(
+            """SELECT l.uid, l.url FROM listings l
+               WHERE l.source = ? AND l.gone_at IS NULL
+                 AND EXISTS (SELECT 1 FROM price_observations o WHERE o.uid = l.uid)
+                 AND l.first_seen <= ? AND l.first_seen >= ?
+                 AND (l.last_checked IS NULL OR l.last_checked <= ?)
+               ORDER BY l.last_checked IS NOT NULL, l.last_checked, l.first_seen
+               LIMIT ?""",
+            (source, (now - timedelta(hours=min_age_hours)).isoformat(),
+             (now - timedelta(days=max_age_days)).isoformat(),
+             (now - timedelta(hours=recheck_hours)).isoformat(), limit),
+        )
+        return list(rows)
+
+    def mark_checked(self, uid: str, status: str) -> None:
+        """status : "active", ou "sold" / "gone" pour une annonce vendue ou disparue."""
+        now = _now()
+        with self.conn:
+            if status == "active":
+                self.conn.execute("UPDATE listings SET last_checked = ? WHERE uid = ?",
+                                  (now, uid))
+            else:
+                self.conn.execute(
+                    "UPDATE listings SET last_checked = ?, gone_at = ?, gone_status = ?"
+                    " WHERE uid = ?", (now, now, status, uid))
+
+    def sales_since(self, model_key: str, since: datetime) -> list[Sale]:
+        rows = self.conn.execute(
+            """SELECT l.price, COALESCE(l.published_at, l.first_seen), l.gone_at
+               FROM price_observations o JOIN listings l ON l.uid = o.uid
+               WHERE o.model_key = ? AND l.gone_at >= ?""",
+            (model_key, since.isoformat()),
+        )
+        sales = []
+        for price, start, end in rows:
+            days = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+            sales.append(Sale(price, max(0.0, days / 86400)))
+        return sales
+
+    def notified_since(self, since: datetime) -> list[tuple[str, str, float, str]]:
+        """(source, titre, prix, url) des affaires envoyées depuis ``since``."""
+        rows = self.conn.execute(
+            "SELECT source, title, notified_price, url FROM listings WHERE notified_at >= ?"
+            " ORDER BY notified_at", (since.isoformat(),))
+        return list(rows)
 
     def models_since(self, since: datetime) -> dict[str, list[float]]:
         rows = self.conn.execute(

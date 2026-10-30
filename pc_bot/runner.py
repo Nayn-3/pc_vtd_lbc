@@ -254,9 +254,37 @@ class Bot:
                             stats.outcomes["alertes perso"] += evaluation.watch_alerts
                 log.info("%s « %s » : %d annonces, %d nouvelles", source.name, search.query,
                          len(listings), new)
+        for source in sources:
+            stats.outcomes["ventes détectées"] += self.check_sales(source)
+        if not stats.outcomes["ventes détectées"]:
+            del stats.outcomes["ventes détectées"]
         log.info("%s", stats.summary())
         self.last_stats, self.last_cycle_at = stats, self.now()
         return stats
+
+    def check_sales(self, source: Source) -> int:
+        """Revérifie quelques annonces suivies pour repérer celles qui sont parties."""
+        limit = source.config.get("availability_checks_per_cycle", 0)
+        if not limit or source.name in self._blocked:
+            return 0
+        gone = 0
+        for uid, url in self.storage.listings_to_check(source.name, limit):
+            try:
+                status = source.check_availability(uid.split(":", 1)[1], url)
+            except BlockedError as exc:
+                self._on_blocked(source, exc)
+                break
+            except Exception:  # noqa: BLE001 - une vérification ratée n'est pas grave
+                log.debug("Vérification impossible pour %s", uid, exc_info=True)
+                continue
+            if status is None:
+                continue
+            self.storage.mark_checked(uid, status)
+            if status != "active":
+                gone += 1
+                log.info("Annonce partie (%s) : %s", "vendue" if status == "sold" else "retirée",
+                         url)
+        return gone
 
     def _on_blocked(self, source: Source, exc: BlockedError) -> None:
         log.warning("%s", exc)
@@ -313,7 +341,8 @@ def config_watches(catalog: ComponentCatalog, settings: Settings) -> list[Watch]
 def build_bot(settings: Settings) -> Bot:
     storage = Storage(settings.general["database"])
     catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
-    prices = PriceEngine(storage, settings.pricing["history_days"], settings.pricing["min_samples"])
+    prices = PriceEngine(storage, settings.pricing["history_days"], settings.pricing["min_samples"],
+                         settings.pricing.get("min_sales", 3))
     analyzer = Analyzer(catalog, prices, settings.pricing,
                         settings.general.get("include_full_pcs", False))
     sources = []

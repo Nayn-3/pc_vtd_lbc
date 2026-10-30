@@ -19,6 +19,9 @@ from .embedded import collect, flight_text, json_objects_at, json_values_at
 log = logging.getLogger(__name__)
 
 SESSION_MAX_AGE = 45 * 60
+# Marqueurs d'un article vendu dans les données de sa page.
+SOLD_MARKERS = re.compile(r'"is_closed"\s*:\s*true|"is_sold"\s*:\s*true'
+                          r'|"item_closing_action"\s*:\s*"sold"')
 META_DESCRIPTION = re.compile(
     r'<meta[^>]+(?:property="og:description"|name="description")[^>]+content="([^"]*)"', re.I
 )
@@ -95,6 +98,14 @@ class VintedSource(Source):
         referer = f"{self.base_url}/catalog?{urlencode({'search_text': search.query})}"
         return self._api_get("/api/v2/catalog/items", params, referer).get("items", [])
 
+    def check_availability(self, listing_id: str, url: str) -> str | None:
+        try:
+            page = self.client.get(url, headers={"Accept": "text/html"})
+        except HTTPStatusError as exc:
+            return "gone" if exc.status in (404, 410) else None
+        return availability_from_page(listing_id, str(getattr(page, "url", "") or url),
+                                      page.text)
+
     def enrich(self, listing: Listing) -> None:
         if not self.config.get("fetch_descriptions", True) or listing.description_checked:
             return
@@ -117,6 +128,12 @@ class VintedSource(Source):
         if description:
             listing.description = description
             listing.description_checked = True
+
+
+def availability_from_page(listing_id: str, final_url: str, page: str) -> str:
+    if f"/items/{listing_id}" not in final_url:
+        return "gone"  # supprimé : Vinted redirige vers l'accueil
+    return "sold" if SOLD_MARKERS.search(flight_text(page) or page) else "active"
 
 
 def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") -> Listing | None:
