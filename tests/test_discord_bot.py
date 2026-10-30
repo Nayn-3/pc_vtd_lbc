@@ -77,6 +77,7 @@ def test_dm_error_messages():
         return discord.HTTPException(response, {"code": code, "message": text})
 
     assert "code 50007" in dm_error_message(error(50007, "Cannot send messages to this user"))
+    assert "membre" in dm_error_message(error(50278, "no mutual guilds"))
     other = dm_error_message(error(50035, "Invalid Form Body"))
     assert "code 50035" in other and "Invalid Form Body" in other
 
