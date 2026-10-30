@@ -87,6 +87,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         if discord_bot:
             discord_bot.stop()
         bot.storage.close()
+        logging.info("Bot arrêté.")
     return 0
 
 

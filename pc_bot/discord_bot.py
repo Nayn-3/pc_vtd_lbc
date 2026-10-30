@@ -92,13 +92,19 @@ class DiscordBot:
             if not self.client.is_closed():
                 self._loop.run_until_complete(self.client.close())
 
-    def stop(self) -> None:
-        if self._loop and self._loop.is_running():
-            future = asyncio.run_coroutine_threadsafe(self.client.close(), self._loop)
-            try:
-                future.result(10)
-            except Exception:  # noqa: BLE001
-                pass
+    def stop(self, timeout: float = 5) -> None:
+        """Ferme la connexion à Discord ; un second Ctrl + C abrège l'attente sans erreur."""
+        if not (self._loop and self._loop.is_running()):
+            return
+        log.info("Fermeture de la connexion Discord...")
+        future = asyncio.run_coroutine_threadsafe(self.client.close(), self._loop)
+        try:
+            future.result(timeout)
+        except (Exception, KeyboardInterrupt):  # noqa: BLE001
+            pass
+        finally:
+            # Tâches de fermeture encore en cours à la sortie du programme : sans gravité.
+            logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 
     # -- Alertes (appelées depuis la boucle de recherche) ------------------------------------
 

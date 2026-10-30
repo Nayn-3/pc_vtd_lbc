@@ -79,3 +79,28 @@ def test_dm_error_messages():
     assert "code 50007" in dm_error_message(error(50007, "Cannot send messages to this user"))
     other = dm_error_message(error(50035, "Invalid Form Body"))
     assert "code 50035" in other and "Invalid Form Body" in other
+
+
+def test_stop_survives_second_ctrl_c(tmp_path, monkeypatch):
+    import asyncio
+    import threading
+
+    from pc_bot.config import load_settings
+    from pc_bot.discord_bot import DiscordBot
+
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "x")
+    settings = load_settings(None, env_file=None)
+    settings.general["database"] = str(tmp_path / "db.sqlite")
+    bot = DiscordBot(settings, lambda: "ok")
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    bot._loop = loop
+
+    class Interrupted:
+        def result(self, timeout):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", lambda coro, loop: coro.close()
+                        or Interrupted())
+    bot.stop()  # ne lève rien
+    loop.call_soon_threadsafe(loop.stop)
