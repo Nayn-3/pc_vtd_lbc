@@ -95,7 +95,7 @@ sources:
       - {query: "ddr4", max_price: 250}
       - {query: "ddr5", max_price: 900}
       - {query: "alimentation", max_price: 150}
-      - {query: "kit am4", max_price: 900}
+      - {query: "ssd nvme", max_price: 200}
 
 # Liste de souhaits (achats pour toi) : toute annonce fonctionnelle du modèle sous le
 # prix maximum est signalée, même si ce n'est pas une affaire pour la revente. Chaque
@@ -113,20 +113,17 @@ discord:
   max_watch_models: 8
 
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
-# pour reconnaître le composant : une recherche large suffit.
+# pour reconnaître le composant : une recherche large suffit. Les kits sont trouvés par
+# les recherches "ryzen" et "carte mère" (les recherches "kit am4/am5", "intel core i9"
+# et "intel arc" ne trouvaient aucune nouvelle annonce : retirées le 30/10/2026).
 searches:
   - {query: "rtx", max_price: 700}
   - {query: "radeon rx", max_price: 700}
   - {query: "carte graphique", max_price: 700}
-  - {query: "intel arc", max_price: 300}
   - {query: "ryzen", max_price: 900}
-  - {query: "intel core i5", max_price: 400}
-  - {query: "intel core i7", max_price: 400}
-  - {query: "intel core i9", max_price: 400}
+  - {query: "intel core", max_price: 400}
   - {query: "carte mère", max_price: 900}
   - {query: "ddr4", max_price: 250}
   - {query: "ddr5", max_price: 900}
   - {query: "ssd nvme", max_price: 200}
   - {query: "alimentation pc", max_price: 150}
-  - {query: "kit am4", max_price: 900}
-  - {query: "kit am5", max_price: 900}
