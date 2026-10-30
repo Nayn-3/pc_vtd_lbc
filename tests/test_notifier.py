@@ -29,9 +29,11 @@ def test_embed_is_a_readable_card(analyzer):
     assert embed["url"] == "https://www.vinted.fr/items/1"
     assert embed["image"]["url"] == "https://img/1.jpg"
     fields = {f["name"]: f["value"] for f in embed["fields"]}
-    assert "190 € avec frais" in fields["💶 Prix"]
+    assert "frais et port compris" in fields["💶 Prix"]
     assert fields["📊 Référence"] == "250 €"
-    assert fields["📉 Remise"] == "-28 % (~70 €)"
+    assert fields["📉 Remise"] == "-28 %"
+    # 250 € x 0,9 (revente) - (189,70 € frais Vinted compris + 7 € de port) = 28 €
+    assert fields["💰 Marge nette"] == "~28 €"
     assert "Très bon état" in fields["🔧 État"]
     assert "sous la référence" in fields["✅ Pourquoi c'est intéressant"]
     assert "⚠️ Points de vigilance" in fields

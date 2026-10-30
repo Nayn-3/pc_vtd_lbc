@@ -327,6 +327,8 @@ Réglages principaux :
 | `general.max_listing_age_hours` | ignore les annonces plus anciennes | 12 h |
 | `general.include_full_pcs` | notifier aussi les PC complets | `false` |
 | `pricing.deal_threshold` | remise minimale pour une affaire | 20 % |
+| `pricing.min_net_margin` | marge nette minimale, après frais d'achat, port et revente | 15 € |
+| `pricing.costs` | frais acheteur par site, port par catégorie, décote de revente | voir le fichier |
 | `pricing.repairable_threshold` | remise minimale si défaut réparable | 45 % |
 | `pricing.min_samples` / `history_days` | annonces nécessaires pour la médiane, fenêtre | 5 annonces / 30 jours |
 | `pricing.max_price.<catégorie>` | budget maximum par catégorie | voir le fichier |

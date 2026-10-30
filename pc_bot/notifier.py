@@ -53,15 +53,18 @@ def build_embed(evaluation: Evaluation) -> dict[str, Any]:
     source = SOURCE_LABELS.get(listing.source, listing.source)
 
     price = euros(listing.price)
-    if listing.buyer_total and listing.buyer_total > listing.price:
-        price += f"\n({euros(listing.buyer_total)} avec frais de protection)"
+    if evaluation.purchase_cost is not None:
+        price += f"\n({euros(evaluation.purchase_cost)} frais et port compris)"
+    discount = evaluation.discount or 0
     fields = [
         {"name": "💶 Prix", "value": price, "inline": True},
         {"name": "📊 Référence", "value": euros(evaluation.reference.value), "inline": True},
-        {"name": "📉 Remise",
-         "value": f"-{percent(evaluation.discount or 0)} (~{euros(evaluation.savings or 0)})",
+        {"name": "📉 Remise", "value": f"{'-' if discount >= 0 else '+'}{percent(abs(discount))}",
          "inline": True},
     ]
+    if evaluation.net_margin is not None and not evaluation.watch:
+        fields.append({"name": "💰 Marge nette", "value": f"~{euros(evaluation.net_margin)}",
+                       "inline": True})
     platforms = sorted({c.platform for c in classification.components
                         if c.platform and not c.platform.startswith("DDR")})
     if platforms:

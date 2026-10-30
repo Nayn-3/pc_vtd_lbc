@@ -23,10 +23,10 @@ from .storage import Storage
 SAMPLES = {
     Category.GPU: ("MSI RTX 3070 Gaming X Trio 8Go", 180),
     Category.CPU: ("AMD Ryzen 7 5800X3D", 140),
-    Category.MOTHERBOARD: ("MSI MAG B650 Tomahawk WiFi", 70),
+    Category.MOTHERBOARD: ("MSI MAG B650 Tomahawk WiFi", 55),
     Category.RAM: ("Corsair Vengeance DDR5 32Go (2x16) 6000MHz", 100),
     Category.SSD: ("Samsung 980 Pro SSD NVMe 2To", 80),
-    Category.PSU: ("Alimentation Corsair RM850x 80+ Gold", 55),
+    Category.PSU: ("Alimentation Corsair RM850x 80+ Gold", 40),
     Category.KIT: ("Kit Ryzen 5 7600 + B650 + 32Go DDR5", 280),
 }
 

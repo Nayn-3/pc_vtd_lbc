@@ -118,3 +118,26 @@ def test_unsafe_listings_are_not_watchable(storage, pricing_config):
     assert not analyzer.evaluate(listing("RTX 5070 Ti", 60, uid="4")).watchable
     kit = analyzer.evaluate(listing("Kit Ryzen 5 5600 + B550 + 16Go DDR4", 130, uid="5"))
     assert not kit.watchable
+
+
+
+def test_net_margin_includes_fees_and_shipping(analyzer):
+    ev = analyzer.evaluate(listing("MSI RTX 3070 Gaming X", 180, "Fonctionne parfaitement"))
+    # Vinted : 180 € x 1,05 + 0,70 € + 7 € de port ; revente 250 € x 0,9
+    assert ev.purchase_cost == 196.7
+    assert ev.resale_value == 225
+    assert ev.net_margin == 28.3
+    assert any(r.startswith("Coût réel : 197 €") for r in ev.reasons)
+    assert any(r.startswith("Marge nette estimée : ~28 €") for r in ev.reasons)
+
+
+def test_small_net_margin_is_rejected(analyzer):
+    # 22 % sous la référence, mais les frais mangent la marge.
+    ev = analyzer.evaluate(listing("RTX 3070", 195, "Fonctionne parfaitement"))
+    assert not ev.is_deal
+    assert "marge nette" in ev.rejection
+
+
+def test_buyer_total_and_shipping_from_listing_are_used(analyzer):
+    ev = analyzer.evaluate(listing("RTX 3070", 150, buyer_total=158.2, shipping_price=4.5))
+    assert ev.purchase_cost == 162.7
