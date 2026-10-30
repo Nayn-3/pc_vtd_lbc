@@ -47,7 +47,6 @@ def test_daily_report_once_per_day(storage):
     stats.outcomes.update({"envoyées": 2, "alertes perso": 1, "ventes détectées": 3})
     monitor.record_cycle(stats)
     monitor.record_block("leboncoin")
-    monitor.started = datetime.now() - timedelta(days=1)  # couvre l'envoi réel ci-dessous
     listing = Listing("vinted", "1", "RTX 3070 Gaming X", 180, "https://x/1")
     storage.save_listing(listing, "gpu")
     storage.mark_notified(listing.uid, 180)
@@ -55,13 +54,33 @@ def test_daily_report_once_per_day(storage):
     clock.now = clock.now.replace(hour=21, minute=5)
     assert monitor.maybe_send_report()
     report = messages[-1]
+    assert "du 29/10 21:00 au 30/10 21:05" in report
     assert "1 500 annonces lues" in report and "2 bonnes affaires" in report
     assert "leboncoin ×1" in report and "RTX 3070 Gaming X" in report
     clock.now += timedelta(hours=1)
     assert not monitor.maybe_send_report()  # déjà envoyé aujourd'hui
     clock.now += timedelta(days=1)
     assert monitor.maybe_send_report()
-    assert monitor.day.cycles == 0
+    assert "0 tournées" in messages[-1]
+
+
+def test_restart_keeps_counters_and_sends_one_report(storage):
+    """Régression : un redémarrage après 21 h renvoyait un résumé ne couvrant que 2 minutes."""
+    monitor, clock, messages = make(storage, hour=21)
+    for _ in range(3):
+        monitor.record_cycle(CycleStats(fetched=1000, analyzed=10))
+    clock.now = clock.now.replace(hour=21, minute=1)
+    assert monitor.maybe_send_report()
+    assert "3 tournées, 3 000 annonces lues" in messages[-1]
+    # Redémarrage du bot à 21 h 15 : nouvel objet, même base.
+    restarted, clock2, messages2 = make(storage, hour=21)
+    clock2.now = clock.now.replace(minute=15)
+    restarted.record_cycle(CycleStats(fetched=1000, analyzed=10))
+    assert not restarted.maybe_send_report()
+    # L'activité de 21 h 15 compte pour le résumé du lendemain.
+    clock2.now += timedelta(days=1)
+    assert restarted.maybe_send_report()
+    assert "1 tournées, 1 000 annonces lues" in messages2[-1]
 
 
 def test_report_disabled(storage):
