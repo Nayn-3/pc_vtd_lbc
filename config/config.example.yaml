@@ -11,6 +11,13 @@ general:
   max_listing_age_hours: 12
   database: data/pc_bot.sqlite
   log_file: logs/pc_bot.log
+  # Voie rapide : entre deux tournées, les recherches des listes de souhaits sont relancées
+  # toutes les ~90 s (Leboncoin une fois sur deux, voir sources.leboncoin.fast_lane_every).
+  # interval_seconds: 0 pour désactiver.
+  watch_fast_lane:
+    interval_seconds: 90
+    jitter_seconds: 20
+    max_searches_per_tick: 2
   # Inclure les PC complets (désactivé : seuls les composants et kits sont notifiés).
   include_full_pcs: false
 
@@ -93,6 +100,8 @@ sources:
     # (searches_per_cycle par tournée). Délais plus longs et pauses plus longues si blocage.
     searches_per_cycle: 2
     availability_checks_per_cycle: 1
+    # Voie rapide des souhaits : une passe sur deux seulement (~3 min) pour limiter les blocages.
+    fast_lane_every: 2
     # Au-delà, les recherches prioritaires (souhaits) passent elles aussi en rotation.
     max_priority_searches: 3
     http:

@@ -262,3 +262,44 @@ def test_cycle_checks_tracked_listings_for_sales(make_bot, storage):
     assert stats.outcomes["ventes détectées"] == 1
     row = storage.conn.execute("SELECT gone_status FROM listings WHERE uid='vinted:1'").fetchone()
     assert row == ("sold",)
+
+
+def test_fast_lane_runs_watch_searches_during_pause(make_bot, settings):
+    from pc_bot.watches import Watch
+
+    settings.general["watch_fast_lane"] = {"interval_seconds": 90, "jitter_seconds": 0,
+                                           "max_searches_per_tick": 1}
+    settings.general["quiet_hours"] = None
+
+    class Recorder(FakeSource):
+        def __init__(self, name, every):
+            super().__init__([])
+            self.name = name
+            self.config = {"fast_lane_every": every}
+            self.queries = []
+
+        def search(self, search):
+            self.queries.append(search.query)
+            return []
+
+    vinted, lbc = Recorder("vinted", 1), Recorder("leboncoin", 2)
+    slept = []
+    bot, _ = make_bot(vinted)
+    bot.sources = [vinted, lbc]
+    bot.sleep = slept.append
+    bot.config_watches = [Watch("config", "c", "rtx 5070 ti", "gpu:rtx 5070 ti", 750),
+                          Watch("config", "c", "rx 9070 xt", "gpu:rx 9070 xt", 600)]
+    bot.wait_with_fast_lane(300)
+    # 3 passes de 90 s dans 300 s, une recherche par passe, à tour de rôle.
+    assert vinted.queries == ["rtx 5070 ti", "rx 9070 xt", "rtx 5070 ti"]
+    assert lbc.queries == ["rx 9070 xt"]  # une passe sur deux
+    assert sum(slept) == 300
+
+
+def test_fast_lane_disabled_without_watches(make_bot, settings):
+    settings.general["watch_fast_lane"] = {"interval_seconds": 90}
+    slept = []
+    bot, _ = make_bot(FakeSource([]))
+    bot.sleep = slept.append
+    bot.wait_with_fast_lane(300)
+    assert slept == [300]

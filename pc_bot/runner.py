@@ -75,6 +75,8 @@ class Bot:
         self._blocked: set[str] = set()
         self._cycle = 0
         self._rotation: dict[str, int] = {}
+        self._fast_tick = 0
+        self._fast_rotation = 0
 
     @property
     def blocked_sources(self) -> set[str]:
@@ -321,7 +323,56 @@ class Bot:
                                                                  general["jitter_seconds"])
             delay = max(60.0, delay)
             log.info("Prochaine tournée dans %.0f s", delay)
-            self.sleep(delay)
+            self.wait_with_fast_lane(delay)
+
+    # -- Voie rapide des listes de souhaits ---------------------------------------------
+
+    def wait_with_fast_lane(self, delay: float) -> None:
+        """Attend ``delay`` secondes en relançant régulièrement les recherches de souhaits."""
+        cfg = self.settings.general.get("watch_fast_lane") or {}
+        interval = cfg.get("interval_seconds", 0)
+        jitter = cfg.get("jitter_seconds", 0)
+        remaining = delay
+        while interval and remaining > interval + jitter and self.all_watches():
+            wait = interval + random.uniform(-jitter, jitter)
+            self.sleep(wait)
+            remaining -= wait
+            if not self.seconds_until_awake():
+                self.run_watch_cycle()
+        self.sleep(max(0.0, remaining))
+
+    def run_watch_cycle(self) -> int:
+        """Une passe rapide : seulement les recherches des listes de souhaits."""
+        cfg = self.settings.general.get("watch_fast_lane") or {}
+        searches = watch_searches(self.all_watches())
+        if not searches:
+            return 0
+        per_tick = min(cfg.get("max_searches_per_tick", 2), len(searches))
+        chosen = [searches[(self._fast_rotation + i) % len(searches)] for i in range(per_tick)]
+        self._fast_rotation = (self._fast_rotation + per_tick) % len(searches)
+        self._fast_tick += 1
+        alerts = 0
+        for source in self.sources:
+            every = source.config.get("fast_lane_every", 1)
+            if not every or self._fast_tick % every:
+                continue
+            for search in chosen:
+                try:
+                    listings = source.search(search)
+                except BlockedError as exc:
+                    self._on_blocked(source, exc)
+                    break
+                except Exception:  # noqa: BLE001 - la voie rapide ne doit rien interrompre
+                    log.debug("Voie rapide : échec de « %s » sur %s", search.query, source.name,
+                              exc_info=True)
+                    continue
+                for listing in listings:
+                    evaluation = self.process(source, listing)
+                    if evaluation is not None:
+                        alerts += evaluation.watch_alerts
+        if alerts:
+            log.info("Voie rapide : %d alerte(s) de souhait envoyée(s)", alerts)
+        return alerts
 
 
 def config_watches(catalog: ComponentCatalog, settings: Settings) -> list[Watch]:
