@@ -63,10 +63,12 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         from .discord_bot import DiscordBot, describe_status
 
         discord_bot = DiscordBot(settings, lambda: describe_status(bot))
-        # La connexion se termine en arrière-plan : la recherche démarre sans attendre.
-        discord_bot.start(timeout=0)
+        # Quelques secondes pour se connecter, afin que le message de démarrage parte dans
+        # #bot-status ; sinon la connexion se termine en arrière-plan.
+        if not discord_bot.start(timeout=15):
+            logging.info("Connexion du bot Discord en cours (en parallèle de la recherche)...")
         bot.messenger = discord_bot.send_alert
-        logging.info("Connexion du bot Discord en cours (en parallèle de la recherche)...")
+        bot.notifier.channel_sender = discord_bot.send_to_channel
     if not bot.sources:
         print("Aucune source activée dans la configuration.")
         return 1
