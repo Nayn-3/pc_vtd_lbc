@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..config import Search
-from ..http import HTTPStatusError
+from ..http import BlockedError, HTTPStatusError
 from ..models import Listing
 from .base import Source, to_float
 from .embedded import collect, flight_text, json_objects_at, json_values_at
@@ -76,12 +76,20 @@ class VintedSource(Source):
         params: dict[str, Any] = {"search_text": search.query, "order": "newest_first"}
         if search.max_price:
             params["price_to"] = int(search.max_price)
-        page = self.client.get(f"{self.base_url}/catalog?{urlencode(params)}",
-                               headers={"Accept": "text/html", "Referer": f"{self.base_url}/"})
+        url = f"{self.base_url}/catalog?{urlencode(params)}"
+        headers = {"Accept": "text/html", "Referer": f"{self.base_url}/"}
+        page = self.client.get(url, headers=headers)
+        if not has_catalog_data(page.text):
+            # Session usée (cookies expirés ou signalés) : Vinted renvoie une page sans
+            # données. On repart d'une session neuve et on réessaie une fois.
+            log.info("vinted : page sans données pour « %s », nouvelle session", search.query)
+            self._ensure_session(force=True)
+            page = self.client.get(url, headers=headers)
+            if not has_catalog_data(page.text):
+                raise BlockedError("vinted renvoie des pages sans annonces (session refusée)")
         items = extract_catalog_items(page.text)
         if not items:
-            log.warning("vinted : aucune annonce trouvée dans la page pour « %s » "
-                        "(format du site modifié ?)", search.query)
+            log.info("vinted : aucune annonce pour « %s »", search.query)
         return items
 
     def _search_api(self, search: Search) -> list[dict[str, Any]]:
@@ -163,6 +171,11 @@ def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") ->
 def _item_url(item: dict[str, Any], base_url: str) -> str:
     url = item.get("url") or item.get("path") or f"/items/{item['id']}"
     return url if url.startswith("http") else f"{base_url}{url}"
+
+
+def has_catalog_data(page: str) -> bool:
+    """Vraie page catalogue (flux de données Next.js), même si la recherche est vide."""
+    return "self.__next_f.push" in page
 
 
 def _is_item(value: dict[str, Any]) -> bool:

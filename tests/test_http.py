@@ -104,3 +104,17 @@ def test_client_errors_raise_status_error_without_cooldown():
         client.get("https://a")
     assert info.value.status == 401
     assert client.cooldown_remaining == 0
+
+
+def test_cloudflare_challenge_counts_as_block():
+    clock = Clock()
+    page = FakeResponse(200, "<html><head><title>Just a moment...</title>",
+                        {"Content-Type": "text/html"})
+    client, _ = make_client([page], clock)
+    with pytest.raises(BlockedError):
+        client.get("https://a")
+    clock2 = Clock()
+    flagged = FakeResponse(403, "", {"Content-Type": "text/html", "cf-mitigated": "challenge"})
+    client2, _ = make_client([flagged], clock2)
+    with pytest.raises(BlockedError):
+        client2.get("https://a")

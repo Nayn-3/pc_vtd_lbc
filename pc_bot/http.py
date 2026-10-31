@@ -140,8 +140,13 @@ def _retry_after(response) -> float | None:
 
 
 def _looks_like_captcha(response) -> bool:
+    """Page de vérification anti-bot (DataDome, défi Cloudflare) au lieu du contenu."""
+    if response.headers.get("cf-mitigated", "").lower() == "challenge":
+        return True
     content_type = response.headers.get("Content-Type", "")
     if "html" not in content_type:
         return False
     head = response.text[:3000].lower()
-    return "captcha-delivery.com" in head or ("datadome" in head and "captcha" in head)
+    if "captcha-delivery.com" in head or ("datadome" in head and "captcha" in head):
+        return True
+    return "<title>just a moment" in head or "challenges.cloudflare.com" in head
