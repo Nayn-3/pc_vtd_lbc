@@ -240,7 +240,7 @@ class Bot:
                     failures += 1
                     if failures >= MAX_CONSECUTIVE_ERRORS:
                         log.error("%s : trop d'erreurs, source ignorée jusqu'à la prochaine "
-                                  "tournée (lance « python -m pc_bot diagnose »)", source.name)
+                                  "tournée (lance « ./lancer.sh diagnose -b chrome »)", source.name)
                         break
                     continue
                 failures = 0

@@ -58,7 +58,7 @@ class Monitor:
                 self.status(
                     f"⚠️ **{name}** ne renvoie plus aucune annonce depuis {minutes:.0f} min "
                     "(blocage durable ou format du site modifié). Lance "
-                    "`python -m pc_bot diagnose` sur le PC du bot."
+                    "`./lancer.sh diagnose -b chrome` dans le dossier du bot."
                 )
         return silent
 
