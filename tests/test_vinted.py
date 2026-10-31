@@ -99,7 +99,8 @@ def test_html_search_is_the_default():
 
 
 def test_page_without_items_returns_nothing():
-    client = FakeClient({"/catalog?": FakeResponse(text="<html></html>")})
+    page = '<script>self.__next_f.push([1,"0:{}"])</script>'
+    client = FakeClient({"/catalog?": FakeResponse(text=page)})
     assert VintedSource(client, {}).search(Search("rtx")) == []
 
 
@@ -126,3 +127,30 @@ def test_item_page_keeps_listing_available():
     VintedSource(client, {}).enrich(listing)
     assert not listing.unavailable
     assert listing.description == "Très bon état"
+
+
+def test_stale_session_is_renewed_once():
+    """Une page sans données (session usée) déclenche une nouvelle session puis un nouvel essai."""
+    client = FakeClient({"/catalog?": [FakeResponse(text="<html>vide</html>"),
+                                       FakeResponse(text=PAGE)]})
+    listings = VintedSource(client, {}).search(Search("rtx"))
+    assert len(listings) == 2
+    assert client.resets == 1
+
+
+def test_persistent_empty_pages_are_treated_as_a_block():
+    import pytest
+
+    from pc_bot.http import BlockedError
+
+    client = FakeClient({"/catalog?": [FakeResponse(text="<html>vide</html>"),
+                                       FakeResponse(text="<html>vide</html>")]})
+    with pytest.raises(BlockedError):
+        VintedSource(client, {}).search(Search("rtx"))
+
+
+def test_genuine_empty_search_is_not_a_block():
+    empty = '<script>self.__next_f.push([1,"0:[]"])</script>'
+    client = FakeClient({"/catalog?": FakeResponse(text=empty)})
+    assert VintedSource(client, {}).search(Search("rtx 9090")) == []
+    assert client.resets == 0
