@@ -304,3 +304,62 @@ def test_fast_lane_disabled_without_watches(make_bot, settings):
     bot.sleep = slept.append
     bot.wait_with_fast_lane(300)
     assert slept == [300]
+
+
+def scam(uid, seller="scammeur", price=639):
+    item = listing(uid, "MSI RTX 5070 Ti Gaming Trio OC 16Go neuve", price)
+    item.seller = seller
+    return item
+
+
+def test_reposted_scam_is_alerted_once_and_recorded_once(make_bot, storage):
+    """Annonce à 639 € republiée plusieurs fois par jour (cas réel du 01/11/2026)."""
+    from pc_bot.watches import Watch
+
+    sent = []
+    source = FakeSource([[scam("1")], [scam("2")], [scam("3", price=645)]])
+    bot, _ = make_bot(source)
+    bot.config_watches = [Watch("42", "moi", "rtx 5070 ti", "gpu:rtx 5070 ti", 750)]
+    bot.messenger = lambda owner, alert: sent.append(alert) or True
+    for _ in range(3):
+        bot.run_cycle()
+    assert len(sent) == 1
+    rows = storage.conn.execute("SELECT COUNT(*) FROM price_observations").fetchone()
+    assert rows == (1,)  # la médiane n'est pas tirée vers le bas par les doublons
+
+
+def test_ignored_seller_is_skipped(make_bot, storage):
+    storage.save_listing(scam("1"), "gpu")
+    storage.record_price("vinted:1", "gpu:rtx 5070 ti", 639)
+    assert storage.ignore_seller("vinted", "scammeur") == 1  # prix retiré de l'historique
+    bot, _ = make_bot(FakeSource([]))
+    assert bot.process(FakeSource([]), scam("9")) is None
+
+
+def test_scam_reposted_from_new_accounts_is_alerted_once(make_bot, storage):
+    """L'arnaqueur crée un nouveau compte à chaque republication."""
+    from pc_bot.watches import Watch
+
+    sent = []
+    source = FakeSource([[scam("1", seller="compte1")], [scam("2", seller="compte2")],
+                         [scam("3", seller="compte3")]])
+    bot, _ = make_bot(source)
+    bot.config_watches = [Watch("42", "moi", "rtx 5070 ti", "gpu:rtx 5070 ti", 750)]
+    bot.messenger = lambda owner, alert: sent.append(alert) or True
+    for _ in range(3):
+        bot.run_cycle()
+    assert len(sent) == 1
+
+
+def test_short_common_titles_from_different_sellers_are_kept(make_bot, storage):
+    first, second = listing("1", "RTX 3070", 240), listing("2", "RTX 3070", 240)
+    first.seller, second.seller = "alice", "bob"
+    bot, _ = make_bot(FakeSource([]))
+    bot.process(FakeSource([]), first)
+    assert bot.process(FakeSource([]), second) is not None
+
+
+def test_ignored_title_blocks_new_accounts(make_bot, storage):
+    storage.ignore_title("vinted", "MSI RTX 5070 Ti Gaming Trio OC 16Go neuve")
+    bot, _ = make_bot(FakeSource([]))
+    assert bot.process(FakeSource([]), scam("77", seller="nouveau_compte")) is None

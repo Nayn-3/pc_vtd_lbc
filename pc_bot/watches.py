@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import statistics
 from dataclasses import dataclass
@@ -139,6 +140,20 @@ def build_test_alert(analyzer: Analyzer, watch: Watch | None,
     return alert
 
 
+LISTING_ID = {
+    "vinted": re.compile(r"vinted\.[a-z.]+/items/(\d+)"),
+    "leboncoin": re.compile(r"leboncoin\.fr/.*?(\d{6,})"),
+}
+
+
+def listing_uid_from_url(url: str) -> str | None:
+    for source, pattern in LISTING_ID.items():
+        match = pattern.search(url)
+        if match:
+            return f"{source}:{match.group(1)}"
+    return None
+
+
 class WatchService:
     """Logique des commandes /souhait et /prix, indépendante de Discord."""
 
@@ -216,6 +231,27 @@ class WatchService:
             lines.pop()
             text = "\n".join(lines) + "\n…"
         return text
+
+    def ignore_from_url(self, url: str) -> str:
+        """Commande /ignorer : blackliste le vendeur d'une annonce et purge ses prix."""
+        uid = listing_uid_from_url(url)
+        if uid is None:
+            raise WatchError("Lien non reconnu : colle le lien complet d'une annonce Vinted ou "
+                             "Leboncoin.")
+        storage = self.prices.storage
+        known = storage.listing_seller(uid)
+        if known is None:
+            raise WatchError("Je n'ai jamais vu cette annonce : je ne peux pas identifier son "
+                             "vendeur.")
+        source, seller, title = known
+        # Le titre est bloqué aussi : l'arnaqueur republie souvent depuis un nouveau compte.
+        storage.ignore_title(source, title)
+        removed = storage.purge_title(source, title)
+        message = f"🚫 Annonce « {title[:60]} » ignorée, y compris ses republications"
+        if seller:
+            removed += storage.ignore_seller(source, seller, f"signalé via {uid}")
+            message += f", et vendeur **{seller}** bloqué"
+        return message + f". {removed} prix retiré(s) de l'historique."
 
     def price_info(self, model: str, history_days: int = 30) -> str:
         component = self.resolve(model)

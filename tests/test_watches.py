@@ -99,3 +99,31 @@ def test_build_test_alert(storage, pricing_config, max_price):
     assert alert.watch and alert.listing.title == "[TEST] RTX 5070 Ti"
     assert "message de test" in alert.warnings[0]
     assert build_test_alert(analyzer, None).listing.title.startswith("[TEST]")
+
+
+def test_listing_uid_from_url():
+    from pc_bot.watches import listing_uid_from_url
+
+    assert listing_uid_from_url("https://www.vinted.fr/items/10611922390-samsung-ssd") \
+        == "vinted:10611922390"
+    lbc = "https://www.leboncoin.fr/ad/accessoires_informatique/3297661737"
+    assert listing_uid_from_url(lbc) == "leboncoin:3297661737"
+    assert listing_uid_from_url("https://example.com/x") is None
+
+
+def test_ignore_from_url(service):
+    from pc_bot.models import Listing
+
+    storage = service.prices.storage
+    item = Listing("vinted", "55", "RTX 5070 Ti", 639, "https://www.vinted.fr/items/55-rtx",
+                   seller="scammeur")
+    storage.save_listing(item, "gpu")
+    storage.record_price(item.uid, "gpu:rtx 5070 ti", 639)
+    message = service.ignore_from_url("https://www.vinted.fr/items/55-rtx-5070-ti")
+    assert "scammeur" in message and "1 prix retiré" in message
+    assert storage.is_ignored("vinted", "scammeur")
+    assert storage.is_ignored_title("vinted", "rtx 5070 TI")
+    with pytest.raises(WatchError, match="jamais vu"):
+        service.ignore_from_url("https://www.vinted.fr/items/999")
+    with pytest.raises(WatchError, match="non reconnu"):
+        service.ignore_from_url("pas un lien")
