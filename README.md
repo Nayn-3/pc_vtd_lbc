@@ -509,7 +509,7 @@ Organisation du code :
 **Git** : chaque fonctionnalité est développée sur sa propre branche (`feature/...`,
 `fix/...`, `ci/...`, `docs/...`), avec des commits au format *Conventional Commits*
 (`feat:`, `fix:`, `test:`, `docs:`…), puis fusionnée avec `--no-ff` pour garder
-l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` sous Linux, macOS et Windows
+l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` (Linux, macOS et Windows) sur `main` et les pull requests
 à chaque push.
 
 ---
