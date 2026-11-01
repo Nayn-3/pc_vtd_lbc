@@ -78,6 +78,17 @@ analyse chaque nouvelle annonce :
    ⚠️ Pendant l'installation, coche **« Add python.exe to PATH »**.
 2. **Git** (facultatif mais conseillé) : <https://git-scm.com/download/win>.
 
+### Méthode rapide (recommandée)
+
+Après avoir récupéré le projet (voir ci-dessous), double-clique sur **`installer.bat`** :
+il trouve Python, crée l'environnement `.venv`, installe les dépendances et crée le
+fichier `.env` (ouvert dans le Bloc-notes). Ensuite, double-clique sur **`lancer.bat`** :
+le bot démarre et Windows ne se met pas en veille tant qu'il tourne. Dans un terminal,
+`lancer.bat` accepte les mêmes options que `python -m pc_bot` (`lancer.bat -v`,
+`lancer.bat once`, `lancer.bat prices`...).
+
+### Méthode manuelle
+
 ### Récupérer le projet
 
 Ouvre **PowerShell** dans le dossier de ton choix :
@@ -452,6 +463,23 @@ Conseils :
   Leboncoin encadrent la collecte automatisée.
 
 ---
+
+## 7. Changer de machine (Mac → PC fixe, VPS...)
+
+Le code se récupère avec Git ; les **secrets et l'historique** (`.env`, `config/config.yaml`,
+`data/pc_bot.sqlite`) ne sont jamais sur GitHub : ils se transfèrent avec une sauvegarde.
+
+1. Sur l'ancienne machine (le bot peut tourner) :
+   ```bash
+   ./lancer.sh sauvegarde
+   ```
+   Un fichier `sauvegarde-pc-bot-AAAAMMJJ-HHMM.zip` est créé dans le dossier du bot.
+2. Transfère ce zip par un moyen **privé** : clé USB, câble, partage réseau local. Évite
+   Discord, l'e-mail ou un dépôt GitHub : il contient le jeton du bot.
+3. Sur la nouvelle machine : `git clone` du dépôt, dézippe la sauvegarde **dans le dossier
+   du bot** (les fichiers retrouvent leur place), puis `installer.bat` / `./installer.sh`.
+4. **Arrête le bot sur l'ancienne machine** : deux bots avec le même jeton Discord
+   enverraient chaque alerte en double et doubleraient les requêtes vers Vinted/Leboncoin.
 
 ## 7. Passer sur un VPS (Docker)
 
