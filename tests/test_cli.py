@@ -41,3 +41,34 @@ def test_prices_without_history(config, capsys):
 def test_test_discord_requires_webhooks(config, capsys, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     assert main(["-c", config, "test-discord"]) == 1
+
+
+def test_backup_contains_env_config_and_database(config, tmp_path, monkeypatch):
+    import zipfile
+
+    from pc_bot.storage import Storage
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("DISCORD_BOT_TOKEN=secret\n", encoding="utf-8")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "config.yaml").write_text("pricing: {}\n", encoding="utf-8")
+    storage = Storage(tmp_path / "db.sqlite")  # base ouverte, comme bot en marche
+    storage.record_price("vinted:1", "gpu:rtx 3070", 250)
+    assert main(["-c", config, "sauvegarde", "save.zip"]) == 0
+    with zipfile.ZipFile(tmp_path / "save.zip") as archive:
+        names = archive.namelist()
+        assert ".env" in names and "config/config.yaml" in names
+        assert "data/db.sqlite" in names
+        db_name = "data/db.sqlite"
+        archive.extract(db_name, tmp_path / "restore")
+    restored = Storage(tmp_path / "restore" / db_name)
+    assert restored.conn.execute("SELECT price FROM price_observations").fetchone() == (250,)
+    storage.close()
+
+
+def test_keep_awake_is_windows_only(monkeypatch):
+    from pc_bot.cli import keep_awake
+
+    monkeypatch.setenv("PC_BOT_KEEP_AWAKE", "1")
+    monkeypatch.setattr("sys.platform", "linux")
+    assert keep_awake() is False

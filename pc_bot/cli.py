@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import statistics
 import sys
 from datetime import UTC, datetime, timedelta
@@ -56,7 +57,50 @@ def _offline_analyzer(settings: Settings) -> Analyzer:
     return Analyzer(catalog, engine, settings.pricing, settings.general.get("include_full_pcs"))
 
 
+def keep_awake() -> bool:
+    """Windows : empêche la mise en veille tant que le bot tourne (équivalent de caffeinate)."""
+    if sys.platform != "win32" or not os.environ.get("PC_BOT_KEEP_AWAKE"):
+        return False
+    import ctypes
+
+    es_continuous, es_system_required = 0x80000000, 0x00000001
+    return bool(ctypes.windll.kernel32.SetThreadExecutionState(  # type: ignore[attr-defined]
+        es_continuous | es_system_required))
+
+
+def cmd_backup(settings: Settings, args: argparse.Namespace) -> int:
+    """Zip de .env, config/config.yaml et de la base (copie cohérente, même bot en marche)."""
+    import sqlite3
+    import tempfile
+    import zipfile
+
+    target = Path(args.fichier or f"sauvegarde-pc-bot-{datetime.now():%Y%m%d-%H%M}.zip")
+    database = Path(settings.general["database"])
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in (Path(".env"), Path("config/config.yaml")):
+            if path.exists():
+                archive.write(path, path.as_posix())
+                print(f"+ {path}")
+        if database.exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                copy = Path(tmp) / database.name
+                source, dest = sqlite3.connect(database), sqlite3.connect(copy)
+                with dest:
+                    source.backup(dest)
+                source.close()
+                dest.close()
+                # Rangée comme dans le dossier du bot, pour une restauration par simple dézip.
+                name = f"data/{database.name}" if database.is_absolute() else database.as_posix()
+                archive.write(copy, name)
+            print(f"+ {database}")
+    print(f"\nSauvegarde créée : {target.resolve()}")
+    print("Elle contient tes secrets (.env) : garde-la privée, ne la mets pas sur GitHub.")
+    return 0
+
+
 def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
+    if keep_awake():
+        logging.info("Mise en veille de Windows désactivée tant que le bot tourne.")
     bot = build_bot(settings)
     discord_bot = None
     if settings.discord.get("token"):
@@ -204,6 +248,9 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("price", type=float)
     analyze.add_argument("-d", "--description")
     sub.add_parser("prices", help="affiche l'historique des prix observés")
+    backup = sub.add_parser("sauvegarde",
+                            help="zip de .env, de la configuration et de la base de données")
+    backup.add_argument("fichier", nargs="?", help="nom du zip (daté par défaut)")
     clean = sub.add_parser("clean-history",
                            help="retire de l'historique les prix mal classés autrefois")
     clean.add_argument("-n", "--dry-run", action="store_true",
@@ -218,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(settings, args.verbose)
     commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
                 "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose,
+                "sauvegarde": cmd_backup,
                 "clean-history": cmd_clean_history}
     try:
         return commands[args.command](settings, args)
