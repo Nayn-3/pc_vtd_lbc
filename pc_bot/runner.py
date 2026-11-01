@@ -131,6 +131,19 @@ class Bot:
         stored = self.storage.get_listing(listing.uid)
         if stored and stored.price == listing.price:
             return None
+        if (self.storage.is_ignored(listing.source, listing.seller)
+                or self.storage.is_ignored_title(listing.source, listing.title)):
+            self.storage.save_listing(listing, None)
+            log.debug("Annonce ou vendeur ignoré (%s) : %s", listing.seller, listing.title)
+            return None
+        if stored is None:
+            # Même annonce republiée (souvent une arnaque) : ni alerte, ni prix enregistré.
+            original = self.storage.find_repost(listing)
+            if original:
+                self.storage.save_listing(listing, None)
+                log.info("Republication ignorée (%s reprend %s) : %s à %s", listing.uid,
+                         original, listing.title, euros(listing.price))
+                return None
         if stored and stored.notified_price is not None:
             if listing.price > stored.notified_price * PRICE_DROP_RATIO:
                 self.storage.save_listing(listing, None)
