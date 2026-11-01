@@ -288,6 +288,12 @@ class DiscordBot:
             text = self._service.market_overview(categorie.value if categorie else None, nombre)
             await interaction.response.send_message(text, ephemeral=not public)
 
+        @self.tree.command(name="ignorer",
+                           description="Ignorer le vendeur d'une annonce (arnaque, spam)")
+        @app_commands.describe(lien="lien de l'annonce Vinted ou Leboncoin")
+        async def ignorer(interaction: discord.Interaction, lien: str) -> None:
+            await reply(interaction, lambda: self._service.ignore_from_url(lien))
+
         @self.tree.command(name="prix", description="Prix observés pour un modèle")
         @app_commands.describe(modele="ex. rtx 3070, ddr4 16go, b550")
         async def prix(interaction: discord.Interaction, modele: str) -> None:
