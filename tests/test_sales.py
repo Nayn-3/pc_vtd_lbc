@@ -34,8 +34,11 @@ def test_old_database_is_migrated(tmp_path):
     conn.close()
     storage = Storage(path)
     columns = {row[1] for row in storage.conn.execute("PRAGMA table_info(listings)")}
-    assert {"gone_at", "gone_status", "last_checked", "notified_at", "published_at"} <= columns
+    assert {"gone_at", "gone_status", "last_checked", "notified_at", "published_at",
+            "seller", "title_key"} <= columns
     assert storage.get_listing("vinted:1").price == 1
+    # Le titre normalisé des anciennes annonces est rempli pour repérer les doublons.
+    assert storage.conn.execute("SELECT title_key FROM listings").fetchone() == ("t",)
 
 
 def test_listings_to_check_and_sales(storage):
@@ -57,7 +60,9 @@ def test_reference_uses_sales_once_enough(storage):
         add(storage, f"vinted:{i}", price, days_ago=3 + i)
     assert engine.reference(GPU).from_sales is False
     storage.mark_checked("vinted:0", "sold")
-    storage.mark_checked("vinted:1", "gone")
+    storage.mark_checked("vinted:2", "gone")  # supprimée (arnaque retirée ?) : pas une vente
+    assert engine.reference(GPU).from_sales is False
+    storage.mark_checked("vinted:1", "sold")
     reference = engine.reference(GPU)
     assert reference.from_sales and reference.value == 250
     assert "ventes constatées" in reference.source

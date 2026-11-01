@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .models import Listing
+from .text import normalize
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings (
@@ -41,6 +42,21 @@ CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+-- Titres d'annonces ignorés (/ignorer) : bloque les republications depuis de nouveaux comptes.
+CREATE TABLE IF NOT EXISTS ignored_titles (
+    source TEXT NOT NULL,
+    title_key TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (source, title_key)
+);
+-- Vendeurs ignorés (arnaques signalées avec /ignorer).
+CREATE TABLE IF NOT EXISTS ignored_sellers (
+    source TEXT NOT NULL,
+    seller TEXT NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (source, seller)
+);
 """
 
 # Colonnes ajoutées après la première version : créées au démarrage si elles manquent.
@@ -51,6 +67,9 @@ LISTING_COLUMNS = {
     "gone_at": "TEXT",
     "gone_status": "TEXT",
     "notified_at": "TEXT",
+    # Repérage des republications : vendeur et titre normalisé.
+    "seller": "TEXT",
+    "title_key": "TEXT",
 }
 
 
@@ -86,6 +105,11 @@ class Storage:
             for column, kind in LISTING_COLUMNS.items():
                 if column not in existing:
                     self.conn.execute(f"ALTER TABLE listings ADD COLUMN {column} {kind}")
+            # Annonces enregistrées avant l'ajout du titre normalisé (repérage des doublons).
+            rows = self.conn.execute(
+                "SELECT uid, title FROM listings WHERE title_key IS NULL").fetchall()
+            self.conn.executemany("UPDATE listings SET title_key = ? WHERE uid = ?",
+                                  [(normalize(title), uid) for uid, title in rows])
 
     def close(self) -> None:
         self.conn.close()
@@ -101,15 +125,18 @@ class Storage:
         with self.conn:
             self.conn.execute(
                 """INSERT INTO listings (uid, source, title, price, url, category, first_seen,
-                                         last_seen, published_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         last_seen, published_at, seller, title_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(uid) DO UPDATE SET
                        title = excluded.title, price = excluded.price,
                        category = excluded.category, last_seen = excluded.last_seen,
-                       published_at = COALESCE(listings.published_at, excluded.published_at)""",
+                       published_at = COALESCE(listings.published_at, excluded.published_at),
+                       seller = COALESCE(excluded.seller, listings.seller),
+                       title_key = excluded.title_key""",
                 (listing.uid, listing.source, listing.title, listing.price, listing.url,
                  category, now, now,
-                 listing.published_at.isoformat() if listing.published_at else None),
+                 listing.published_at.isoformat() if listing.published_at else None,
+                 listing.seller, normalize(listing.title)),
             )
 
     def mark_notified(self, uid: str, price: float) -> None:
@@ -196,11 +223,85 @@ class Storage:
                     "UPDATE listings SET last_checked = ?, gone_at = ?, gone_status = ?"
                     " WHERE uid = ?", (now, now, status, uid))
 
+    # -- Republications et vendeurs ignorés ------------------------------------------
+
+    # Un titre assez long et identique au caractère près ne vient pas de deux vendeurs
+    # différents par hasard : c'est la même annonce, même depuis un nouveau compte.
+    DISTINCTIVE_TITLE = 20
+
+    def find_repost(self, listing: Listing, within_hours: float = 48,
+                    price_tolerance: float = 0.05) -> str | None:
+        """Annonce déjà vue que celle-ci republie : même site, même titre et prix proche, vue
+        dans les ``within_hours`` dernières heures. Pour un titre court et banal (« RTX
+        3070 »), le vendeur doit aussi être le même."""
+        since = (datetime.now(UTC) - timedelta(hours=within_hours)).isoformat()
+        title_key = normalize(listing.title)
+        distinctive = len(title_key) >= self.DISTINCTIVE_TITLE
+        row = self.conn.execute(
+            """SELECT uid FROM listings
+               WHERE source = ? AND uid != ? AND title_key = ? AND last_seen >= ?
+                 AND ABS(price - ?) <= ? * ?
+                 AND (? OR ? IS NULL OR seller IS NULL OR seller = ?)
+               ORDER BY first_seen LIMIT 1""",
+            (listing.source, listing.uid, title_key, since, listing.price,
+             price_tolerance, listing.price, distinctive, listing.seller, listing.seller),
+        ).fetchone()
+        return row[0] if row else None
+
+    def ignore_title(self, source: str, title: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO ignored_titles (source, title_key, created_at)"
+                " VALUES (?, ?, ?)", (source, normalize(title), _now()))
+
+    def is_ignored_title(self, source: str, title: str) -> bool:
+        return self.conn.execute(
+            "SELECT 1 FROM ignored_titles WHERE source = ? AND title_key = ?",
+            (source, normalize(title)),
+        ).fetchone() is not None
+
+    def ignore_seller(self, source: str, seller: str, reason: str = "") -> int:
+        """Ignore un vendeur et retire ses prix de l'historique ; renvoie le nombre retiré."""
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO ignored_sellers (source, seller, reason, created_at)"
+                " VALUES (?, ?, ?, ?)", (source, seller, reason, _now()))
+            cursor = self.conn.execute(
+                """DELETE FROM price_observations WHERE uid IN
+                   (SELECT uid FROM listings WHERE source = ? AND seller = ?)""",
+                (source, seller))
+        return cursor.rowcount
+
+    def is_ignored(self, source: str, seller: str | None) -> bool:
+        if not seller:
+            return False
+        return self.conn.execute(
+            "SELECT 1 FROM ignored_sellers WHERE source = ? AND seller = ?", (source, seller)
+        ).fetchone() is not None
+
+    def listing_seller(self, uid: str) -> tuple[str, str | None, str] | None:
+        """(source, vendeur, titre) d'une annonce connue."""
+        row = self.conn.execute(
+            "SELECT source, seller, title FROM listings WHERE uid = ?", (uid,)).fetchone()
+        return tuple(row) if row else None
+
+    def purge_title(self, source: str, title: str) -> int:
+        """Retire de l'historique les prix de toutes les annonces portant ce titre."""
+        with self.conn:
+            cursor = self.conn.execute(
+                """DELETE FROM price_observations WHERE uid IN
+                   (SELECT uid FROM listings WHERE source = ? AND title_key = ?)""",
+                (source, normalize(title)))
+        return cursor.rowcount
+
+    # Seules les ventes confirmées comptent : une annonce supprimée (souvent une arnaque
+    # retirée par la plateforme) n'est pas une vente.
+
     def sales_since(self, model_key: str, since: datetime) -> list[Sale]:
         rows = self.conn.execute(
             """SELECT l.price, COALESCE(l.published_at, l.first_seen), l.gone_at
                FROM price_observations o JOIN listings l ON l.uid = o.uid
-               WHERE o.model_key = ? AND l.gone_at >= ?""",
+               WHERE o.model_key = ? AND l.gone_at >= ? AND l.gone_status = 'sold'""",
             (model_key, since.isoformat()),
         )
         sales = []
@@ -213,7 +314,7 @@ class Storage:
         rows = self.conn.execute(
             """SELECT o.model_key, l.price, COALESCE(l.published_at, l.first_seen), l.gone_at
                FROM price_observations o JOIN listings l ON l.uid = o.uid
-               WHERE l.gone_at >= ?""", (since.isoformat(),))
+               WHERE l.gone_at >= ? AND l.gone_status = 'sold'""", (since.isoformat(),))
         result: dict[str, list[Sale]] = {}
         for key, price, start, end in rows:
             days = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
