@@ -1,9 +1,17 @@
 name: CI
 
+# Dépôt privé : les minutes macOS comptent 10 fois et Windows 2 fois dans le quota gratuit.
+# La CI tourne donc sur main et les pull requests seulement, avec toutes les versions de
+# Python sous Linux et une seule version sous macOS et Windows.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -21,8 +29,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.13"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
