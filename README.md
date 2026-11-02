@@ -297,6 +297,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | Commande | Effet |
 | --- | --- |
 | `/souhait ajouter modele:rtx 5070 ti prix_max:750` | alerte en message privé pour toute annonce fonctionnelle sous ce prix |
+| `/souhait ajouter modele:raspberry pi 5 prix_max:60` | fonctionne aussi pour les Raspberry Pi 4 et 5 : sans quantité de RAM, toutes les versions sont surveillées (Pi 4 : 2/4/8 Go, Pi 5 : 2/4/8/16 Go) ; « raspberry pi 5 8go » pour une version précise. Les accessoires seuls, Pi 3, 400/500, Zero et Pico sont écartés. Les Raspberry Pi ne génèrent pas d'alertes « bonne affaire », seulement celles de ta liste |
 | `/souhait liste` | voir sa liste |
 | `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
 | `/souhait test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |

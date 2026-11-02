@@ -252,6 +252,12 @@ motherboard:
 
 # PC complets : valeur en pièces détachées = composants reconnus dans l'annonce
 # + estimation des pièces rarement détaillées (carte mère, alimentation, boîtier...).
+# Raspberry Pi d'occasion (carte seule), par quantité de RAM en Go. Suivis uniquement via
+# les listes de souhaits (pricing.watch_only_categories).
+raspberry_pi:
+  raspberry pi 4: {2: 25, 4: 35, 8: 50}
+  raspberry pi 5: {2: 40, 4: 55, 8: 75, 16: 110}
+
 full_pc:
   motherboard_by_platform: {AM4: 50, AM5: 90, LGA1200: 45, LGA1700: 70, LGA1851: 110}
   psu: 40              # alimentation d'entrée de gamme

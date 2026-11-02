@@ -23,7 +23,7 @@ from .sources import Source
 from .sources.leboncoin import LeboncoinSource
 from .sources.vinted import VintedSource
 from .storage import Storage
-from .watches import CONFIG_OWNER, Watch, WatchStore, watch_searches
+from .watches import CONFIG_OWNER, Watch, WatchStore, watch_matches, watch_searches
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,8 @@ class Bot:
             return []
         key = evaluation.classification.components[0].key
         price = evaluation.listing.price
-        return [w for w in self.all_watches() if w.model_key == key and price <= w.max_price]
+        return [w for w in self.all_watches()
+                if watch_matches(w.model_key, key) and price <= w.max_price]
 
     def notify_watchers(self, evaluation: Evaluation, watchers: list[Watch],
                         drop_reason: str | None) -> int:

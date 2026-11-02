@@ -17,6 +17,16 @@ CONTEXT_WORDS = {"compatible", "compatibles", "compat", "pour"}
 
 WANTED = re.compile(r"\b(recherche|cherche|achete|rachete|echange contre)\b")
 EXCHANGE = re.compile(r"^(?:echange|troc)\b|\b(?:a echanger|echange uniquement|troc uniquement)\b")
+# Raspberry Pi 4 et 5 (« pi 4b », « rpi5 ») ; les Pi 400/500 (clavier), 3, Zero et Pico
+# ne correspondent pas.
+RASPBERRY = re.compile(r"\b(?:raspberry\s*pi|rpi)\s*(4|5)(?:\s*(?:model\s*)?b)?\b")
+RASPBERRY_RAM = re.compile(r"\b(\d{1,2})\s*(?:go|gb|g)\b")
+# Accessoire cité avant le modèle (« boîtier pour Raspberry Pi 5 ») : pas la carte elle-même.
+# Après le modèle, ce sont des extras vendus avec (« Pi 5 8 Go + boîtier + alim »).
+RASPBERRY_ACCESSORY = re.compile(
+    r"\b(boitier|coque|case|alimentation|alim|chargeur|ventilateur|fan|dissipateur|hat"
+    r"|ecran|camera|cables?|support|module|carte sd|nvme base|refroidissement|pour"
+    r"|compatible|for)\b")
 ACCESSORY = re.compile(
     r"\b(backplate|waterblock|water block|bracket|support gpu|support carte|riser"
     r"|rallonge|boite vide|boite seule|boite uniquement|juste la boite|carton vide|emballage"
@@ -423,6 +433,9 @@ class ComponentCatalog:
             return Classification(None, rejection="annonce de recherche, pas de vente")
         if EXCHANGE.search(text):
             return Classification(None, rejection="échange, pas de vente")
+        sbc = self.classify_raspberry(text)
+        if sbc is not None:
+            return sbc
         if ACCESSORY.search(text):
             return Classification(None, rejection="accessoire ou emballage seul")
         if LAPTOP.search(text):
@@ -468,6 +481,26 @@ class ComponentCatalog:
             return Classification(None, rejection="plusieurs modèles cités dans le titre")
         return Classification(primary, found[primary])
 
+
+    def classify_raspberry(self, text: str) -> Classification | None:
+        """Raspberry Pi 4/5 et sa quantité de RAM ; None si aucun Raspberry Pi cité."""
+        match = RASPBERRY.search(text)
+        if match is None:
+            return None
+        if RASPBERRY_ACCESSORY.search(text[:match.start()]):
+            return Classification(None, rejection="accessoire pour Raspberry Pi")
+        model = f"raspberry pi {match.group(1)}"
+        variants = {int(k): float(v) for k, v in self.data["raspberry_pi"][model].items()}
+        ram = next((int(m.group(1)) for m in RASPBERRY_RAM.finditer(text, match.end())
+                    if int(m.group(1)) in variants), None)
+        label = f"Raspberry Pi {match.group(1)}"
+        if ram is None:
+            note = ("Quantité de RAM non précisée : valorisé comme la plus petite version "
+                    f"({min(variants)} Go), demande au vendeur.")
+            return Classification(Category.SBC, [self._component(
+                Category.SBC, model, label, min(variants.values()), notes=[note])])
+        return Classification(Category.SBC, [self._component(
+            Category.SBC, f"{model} {ram}gb", f"{label} {ram} Go", variants[ram])])
 
     def classify_full_pc(self, text: str) -> Classification:
         """PC complet : composants reconnus + estimation des pièces non détaillées."""

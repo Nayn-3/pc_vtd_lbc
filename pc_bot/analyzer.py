@@ -92,6 +92,10 @@ class Analyzer:
         evaluation.watchable = (category not in MULTI_PART
                                 and condition.status is ConditionStatus.OK)
 
+        if category.value in (self.pricing.get("watch_only_categories") or []):
+            evaluation.rejection = "catégorie suivie uniquement via les listes de souhaits"
+            return evaluation
+
         max_price = self.pricing.get("max_price", {}).get(category.value)
         if max_price is not None and listing.price > max_price:
             evaluation.rejection = f"au-dessus du budget ({euros(max_price)})"
