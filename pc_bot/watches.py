@@ -113,6 +113,16 @@ class WatchStore:
             )
 
 
+MEMORY_VARIANT = re.compile(r" \d+gb$")
+
+
+def watch_matches(watch_key: str, key: str) -> bool:
+    """Un souhait sans quantité de mémoire (« raspberry pi 5 », « rtx 3060 ») couvre toutes
+    les versions (« raspberry pi 5 8gb », « rtx 3060 12gb »), mais pas « rtx 3060 ti »."""
+    return key == watch_key or (key.startswith(watch_key)
+                                and MEMORY_VARIANT.fullmatch(key[len(watch_key):]) is not None)
+
+
 def watch_searches(watches: list[Watch]) -> list[Search]:
     """Une recherche prioritaire par modèle surveillé, au prix maximum le plus haut demandé."""
     by_model: dict[str, Search] = {}
@@ -171,7 +181,7 @@ class WatchService:
                 Category.KIT, Category.PC):
             raise WatchError(
                 f"Je ne reconnais pas « {model} » comme un modèle précis. Exemples : "
-                "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go »."
+                "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go », « raspberry pi 5 8go »."
             )
         return classification.components[0]
 

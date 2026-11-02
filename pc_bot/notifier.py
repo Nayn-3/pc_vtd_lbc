@@ -23,6 +23,7 @@ EMOJIS = {
     Category.PSU: "🔌",
     Category.KIT: "📦",
     Category.PC: "🖥️",
+    Category.SBC: "🍓",
 }
 SOURCE_LABELS = {"vinted": "Vinted", "leboncoin": "Leboncoin"}
 

@@ -16,6 +16,8 @@ class Category(StrEnum):
     PSU = "psu"
     KIT = "kit"
     PC = "pc"
+    # Mini-ordinateurs (Raspberry Pi) : suivis via les listes de souhaits uniquement.
+    SBC = "sbc"
 
     @property
     def label(self) -> str:
@@ -31,6 +33,7 @@ CATEGORY_LABELS = {
     Category.PSU: "Alimentation",
     Category.KIT: "Kit / lot",
     Category.PC: "PC complet",
+    Category.SBC: "Raspberry Pi",
 }
 
 

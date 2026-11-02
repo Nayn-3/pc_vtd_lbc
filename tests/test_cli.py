@@ -21,7 +21,8 @@ def config(tmp_path, monkeypatch):
 def test_samples_are_all_deals(config):
     from pc_bot.models import Category
 
-    assert set(SAMPLES) == set(Category)  # une fiche de test par salon
+    # Une fiche de test par salon (sauf catégories réservées aux listes de souhaits).
+    assert set(SAMPLES) == set(Category) - {Category.SBC}
     analyzer = _offline_analyzer(load_settings(config, env_file=None))
     for category, (title, price) in SAMPLES.items():
         evaluation = analyzer.evaluate(Listing("t", "1", title, price, "-", "Testé et fonctionnel"))
