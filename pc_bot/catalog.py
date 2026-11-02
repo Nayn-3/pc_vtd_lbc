@@ -92,6 +92,7 @@ SSD_WORD = re.compile(
 )
 SSD_NVME = re.compile(r"\b(nvme|m 2|pcie|gen\s*[345])\b")
 SSD_SATA_HINT = re.compile(r"\b(sata|2 5|870 evo|860 evo|mx500|bx500)\b")
+SSD_GENERATION = re.compile(r"\b(?:gen|pcie)\s*([345])\b")
 SSD_EXCLUDE = re.compile(r"\b(externe|usb|portable)\b")
 SIZE_TB = re.compile(r"\b(\d{1,2})\s*(?:to|tb)\b")
 SIZE_GB = re.compile(r"\b(\d{3,4})\s*(?:go|gb)\b")
@@ -333,8 +334,32 @@ class ComponentCatalog:
             else "sata"
         size_label = f"{capacity // 1000} To" if capacity >= 1000 else f"{capacity} Go"
         price = cfg["price_per_tb"][kind] * max(capacity, 500) / 1000
-        return [self._component(Category.SSD, f"{kind}-{capacity}",
-                                f"SSD {'NVMe' if kind == 'nvme' else 'SATA'} {size_label}", price)]
+        key = f"{kind}-{capacity}"
+        label = f"SSD {'NVMe' if kind == 'nvme' else 'SATA'} {size_label}"
+        notes = []
+        if kind == "nvme":
+            generation = self.ssd_generation(text)
+            if generation:
+                # Un PCIe 3.0 (970 EVO) ne vaut pas un PCIe 4.0 (990 Pro) : historique séparé.
+                key += f"-gen{generation}"
+                label += f" (PCIe {generation}.0)"
+                price *= cfg["generation_multiplier"][generation]
+            else:
+                notes.append("Génération PCIe non précisée : vérifier le modèle exact.")
+        return [self._component(Category.SSD, key, label, price, notes=notes)]
+
+    def ssd_generation(self, text: str) -> int | None:
+        explicit = SSD_GENERATION.search(text)
+        if explicit:
+            return int(explicit.group(1))
+        models = self.data["ssd"]["generation_models"]
+        for generation in sorted(models, reverse=True):
+            # str() : YAML lit « 980 » comme un nombre.
+            names = (re.escape(str(model)) for model in models[generation])
+            pattern = r"\b(" + "|".join(names) + r")\b"
+            if re.search(pattern, text):
+                return int(generation)
+        return None
 
     def ssd_fake_risk(self, text: str, capacity_gb: int) -> str | None:
         """Raison de rejet si le SSD ressemble à un faux à capacité truquée."""
@@ -431,7 +456,7 @@ class ComponentCatalog:
             return Classification(None, rejection="lot de plusieurs exemplaires")
         primary = next(category for category in CATEGORY_PRIORITY if category in found)
         if primary is Category.SSD:
-            capacity = int(found[primary][0].key.rsplit("-", 1)[1])
+            capacity = int(re.search(r"-(\d+)", found[primary][0].key).group(1))
             risk = self.ssd_fake_risk(text, capacity)
             if risk:
                 return Classification(None, rejection=risk)
