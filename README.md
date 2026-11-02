@@ -600,3 +600,4 @@ l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` (Linux, macO
 | Trop d'alertes | augmente `deal_threshold` ou baisse les `max_price` |
 | Un modèle a un prix de référence faux | corrige-le dans `pricing.overrides` |
 | Une annonce HS est passée | ajoute le motif dans `pc_bot/condition.py` (liste `FATAL`) avec un test |
+<!-- Commit de test : vérification de l auteur Git -->
