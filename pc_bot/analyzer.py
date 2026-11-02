@@ -13,6 +13,8 @@ from .pricing import PriceEngine
 from .text import normalize
 
 MIN_PRICE = 5
+# Annonces de plusieurs pièces, valorisées comme la somme des pièces vendues séparément.
+MULTI_PART = {Category.KIT, Category.PC}
 # Mots désignant une boîte ; associés à un prix très bas, l'annonce ne vend peut-être que
 # l'emballage. Simple avertissement : une vraie carte vendue avec sa boîte reste possible.
 BOX_WORDS = re.compile(r"\b(boite|boitier d origine|box|scatola|caja|karton|verpackung"
@@ -42,7 +44,8 @@ class Analyzer:
         self.include_full_pcs = include_full_pcs
 
     def evaluate(self, listing: Listing) -> Evaluation:
-        classification = self.catalog.classify(listing.title, self.include_full_pcs)
+        classification = self.catalog.classify(listing.title, self.include_full_pcs,
+                                               listing.description)
         evaluation = Evaluation(listing, classification)
         category = classification.category
         if category is None:
@@ -66,7 +69,7 @@ class Analyzer:
             return evaluation
 
         components = classification.components
-        reference = (self.prices.kit_reference(components) if category is Category.KIT
+        reference = (self.prices.kit_reference(components) if category in MULTI_PART
                      else self.prices.reference(components[0]))
         evaluation.reference = reference
         evaluation.discount = 1 - listing.price / reference.value
@@ -84,7 +87,7 @@ class Analyzer:
             evaluation.rejection = (f"compte sans aucun avis et prix {percent(evaluation.discount)}"
                                     " sous le marché : arnaque probable")
             return evaluation
-        evaluation.watchable = (category is not Category.KIT
+        evaluation.watchable = (category not in MULTI_PART
                                 and condition.status is ConditionStatus.OK)
 
         max_price = self.pricing.get("max_price", {}).get(category.value)
@@ -93,6 +96,8 @@ class Analyzer:
             return evaluation
         repairable = condition.status is ConditionStatus.REPAIRABLE
         threshold = self.pricing["repairable_threshold" if repairable else "deal_threshold"]
+        if category is Category.PC and not repairable:
+            threshold = self.pricing.get("pc_deal_threshold", threshold)
         if evaluation.discount < threshold:
             evaluation.rejection = (f"remise de {percent(evaluation.discount)} insuffisante "
                                     f"(minimum {percent(threshold)})")
@@ -170,13 +175,24 @@ class Analyzer:
         reasons, warnings = evaluation.reasons, evaluation.warnings
         condition = evaluation.condition
         components = evaluation.classification.components
-        if evaluation.classification.category is Category.KIT:
+        category = evaluation.classification.category
+        if category is Category.KIT:
             reasons.append(f"Kit de {len(components)} pièces : "
                            + ", ".join(f"{c.label} (~{euros(c.ref_price)})" for c in components)
                            + ".")
+        if category is Category.PC:
+            known = [c for c in components if not c.key.startswith("estimation:")]
+            estimated = [c for c in components if c.key.startswith("estimation:")]
+            reasons.append("Valeur en pièces détachées : "
+                           + ", ".join(f"{c.label} (~{euros(c.ref_price)})" for c in known)
+                           + (" + " + ", ".join(f"{c.label} ~{euros(c.ref_price)}"
+                                                for c in estimated) if estimated else "") + ".")
+            if estimated:
+                warnings.append("Pièces non détaillées estimées au prix d'entrée de gamme : "
+                                "vérifie la configuration exacte avec le vendeur.")
         for component in components:
             reasons.extend(component.notes)
-        if evaluation.classification.category is not Category.KIT:
+        if category not in MULTI_PART:
             speed = self.prices.sell_speed(components[0].key)
             if speed:
                 reasons.append(f"Se revend en ~{speed.days:.0f} jour(s) d'après {speed.sales} "
@@ -218,7 +234,7 @@ class Analyzer:
     def record(self, evaluation: Evaluation) -> None:
         """Mémorise le prix d'une annonce fonctionnelle d'un composant unique."""
         classification = evaluation.classification
-        if (classification.category in (None, Category.KIT)
+        if (classification.category is None or classification.category in MULTI_PART
                 or evaluation.condition is None
                 or evaluation.condition.status is not ConditionStatus.OK):
             return
