@@ -68,7 +68,7 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
             "statut", "salons liste", "salons creer", "salons test", "leaderboard",
             "ignorer", "stock liste", "stock ajouter", "stock vendu", "stock retirer",
-            "stock bilan"} <= names
+            "stock bilan", "pc configs", "pc rentabilite"} <= names
 
 
 def test_alert_buttons_survive_restarts():

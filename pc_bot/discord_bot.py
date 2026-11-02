@@ -19,6 +19,7 @@ import discord
 from discord import app_commands
 
 from .analyzer import Analyzer
+from .builds import Build, BuildError, BuildPlanner, load_builds, parse_parts
 from .catalog import ComponentCatalog
 from .config import Settings
 from .inventory import Inventory, InventoryError, InventoryService
@@ -71,6 +72,7 @@ class DiscordBot:
         self.tree = app_commands.CommandTree(self.client)
         self.service: WatchService | None = None
         self.inventory: InventoryService | None = None
+        self.planner: BuildPlanner | None = None
         self.analyzer: Analyzer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ready = threading.Event()
@@ -99,7 +101,8 @@ class DiscordBot:
         # Connexions SQLite propres à ce thread.
         database = self.settings.general["database"]
         prices = PriceEngine(Storage(database), self.settings.pricing["history_days"],
-                             self.settings.pricing["min_samples"])
+                             self.settings.pricing["min_samples"],
+                             self.settings.pricing.get("min_sales", 3))
         catalog = ComponentCatalog.load(self.settings.pricing.get("overrides"))
         self.analyzer = Analyzer(catalog, prices, self.settings.pricing)
         self.service = WatchService(
@@ -107,7 +110,9 @@ class DiscordBot:
             max_per_user=self.settings.discord.get("max_watches_per_user", 3),
             max_models=self.settings.discord.get("max_watch_models", 8),
         )
-        self.inventory = InventoryService(Inventory(database), catalog, prices)
+        inventory = Inventory(database)
+        self.inventory = InventoryService(inventory, catalog, prices)
+        self.planner = BuildPlanner(catalog, prices, inventory)
         try:
             self._loop.run_until_complete(self.client.start(self.token))
         except discord.LoginFailure:
@@ -291,6 +296,7 @@ class DiscordBot:
         self.tree.add_command(group)
         self._register_channel_commands(reply)
         self._register_stock_commands()
+        self._register_build_commands()
 
         @self.tree.command(name="leaderboard", description="Modèles les plus vus et leurs prix")
         @app_commands.describe(categorie="filtrer une catégorie", nombre="nombre de lignes",
@@ -444,6 +450,35 @@ class DiscordBot:
         vendu.autocomplete("article")(items_choices)
         retirer.autocomplete("article")(items_choices)
         self.tree.add_command(stock)
+
+    def _register_build_commands(self) -> None:
+        pc = app_commands.Group(name="pc", description="Rentabilité des PC à monter")
+
+        @pc.command(name="configs", description="Coût et marge des configurations prévues")
+        async def configs(interaction: discord.Interaction) -> None:
+            assert self.planner is not None
+            text = self.planner.overview(load_builds(self.settings.builds),
+                                         str(interaction.user.id))
+            await interaction.response.send_message(text, ephemeral=True)
+
+        @pc.command(name="rentabilite", description="Chiffrer une configuration à la volée")
+        @app_commands.describe(pieces="pièces séparées par des virgules, ex. ryzen 5 5600, "
+                                      "b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold",
+                               prix_vente="prix de revente visé",
+                               frais="boîtier, ventirad, etc. (total en euros)")
+        async def rentabilite(interaction: discord.Interaction, pieces: str,
+                              prix_vente: app_commands.Range[float, 0.0, 100000.0] | None = None,
+                              frais: app_commands.Range[float, 0.0, 10000.0] = 0.0) -> None:
+            assert self.planner is not None
+            try:
+                build = Build("Config à la volée", parse_parts(pieces), prix_vente,
+                              {"frais divers": frais} if frais else {})
+                text = self.planner.describe(self.planner.plan(build, str(interaction.user.id)))
+            except BuildError as exc:
+                text = f"❌ {exc}"
+            await interaction.response.send_message(text[:1900], ephemeral=True)
+
+        self.tree.add_command(pc)
 
     @property
     def _stock(self) -> InventoryService:

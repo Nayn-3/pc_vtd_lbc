@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .analyzer import Analyzer, euros
+from .builds import BuildPlanner, load_builds
 from .catalog import ComponentCatalog
 from .config import Search, Settings, parse_searches
 from .http import BlockedError, HTTPStatusError, PoliteClient
@@ -421,6 +422,7 @@ def build_bot(settings: Settings) -> Bot:
                          settings.pricing.get("min_sales", 3))
     analyzer = Analyzer(catalog, prices, settings.pricing,
                         settings.general.get("include_full_pcs", False))
+    analyzer.build_parts = BuildPlanner(catalog, prices).parts_index(load_builds(settings.builds))
     sources = []
     for name, config in settings.sources.items():
         if config.get("enabled", True) and name in SOURCE_TYPES:

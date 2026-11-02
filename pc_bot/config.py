@@ -43,6 +43,8 @@ class Settings:
     watchlist: list[WatchItem] = field(default_factory=list)
     # Bot Discord (commandes) : jeton, serveur, salon de secours et limites.
     discord: dict[str, Any] = field(default_factory=dict)
+    # Configurations de PC à monter (section « builds » brute, voir pc_bot.builds).
+    builds: list[dict[str, Any]] = field(default_factory=list)
 
     def max_price(self, category: Category) -> float | None:
         return self.pricing.get("max_price", {}).get(category.value)
@@ -111,6 +113,7 @@ def load_settings(path: Path | str | None = None, env_file: Path | str | None = 
         watchlist=[WatchItem(str(w["query"]), float(w["max_price"]))
                    for w in raw.get("watchlist") or []],
         discord=read_discord(raw.get("discord") or {}),
+        builds=list(raw.get("builds") or []),
     )
 
 

@@ -304,6 +304,15 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/prix modele:rtx 3070` | prix de référence et prix observés |
 | `/leaderboard` | modèles les plus vus avec médiane, minimum et ventes (catégorie et nombre de lignes en option) |
 | `/statut` | dernière tournée, sources en pause, nombre de souhaits |
+| bouton **✅ Acheté** sous une alerte | ouvre une fenêtre pour saisir le prix payé et ajoute l'article à ton stock |
+| bouton **❌ Pas intéressé** | enregistre ton retour (sert à affiner les alertes) |
+| `/stock liste` | ton stock, le prix payé, depuis combien de jours et la valeur actuelle du marché |
+| `/stock ajouter article:RTX 3070 prix:220` | ajouter un achat fait hors du bot |
+| `/stock vendu article:<n°> prix:300` | enregistrer une revente : affiche la marge réalisée |
+| `/stock bilan jours:30` | achats, ventes, marge réalisée, délai moyen de revente, argent immobilisé |
+| `/stock retirer article:<n°>` | supprimer une erreur de saisie |
+| `/pc configs` | coût et marge de chaque configuration de la section `builds` (pièces en stock au prix payé) |
+| `/pc rentabilite pieces:ryzen 5 5600, b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold prix_vente:700 frais:60` | chiffrer une configuration à la volée |
 
 Chaque modèle surveillé ajoute une recherche : 3 souhaits par personne et 8 modèles
 différents au maximum (section `discord` de la configuration). Sur Leboncoin, au-delà
@@ -358,6 +367,25 @@ quand leur prix est nettement inférieur à la **valeur de leurs pièces détach
 - PC portables, PC de bureau sans carte graphique et mini PC sont écartés.
 
 Pour ne plus les recevoir : `general.include_full_pcs: false`.
+
+### Configurations à monter (`builds`)
+
+Décris dans `config/config.yaml` les PC que tu veux monter et revendre (exemples dans
+`config/config.example.yaml`) :
+
+```yaml
+builds:
+  - name: "AM4 1080p"
+    sale_price: 650          # prix de revente visé
+    parts: ["ryzen 5 5600", "b550", "ddr4 16go 3200", "rtx 3060 ti", "ssd nvme 1to",
+            "alim 650w gold"]
+    extras: {boitier: 45, ventirad: 15}
+```
+
+`/pc configs` (ou `python -m pc_bot builds`) calcule le coût de chaque config : une pièce
+présente dans ton `/stock` compte pour son prix payé, les autres pour le prix du marché
+observé. Tu vois la marge et les pièces qui restent à acheter. Les alertes des pièces
+utilisées par une config affichent « 🧩 Utile pour ta config … ».
 
 ### Marge nette, ventes constatées et surveillance
 
@@ -427,6 +455,7 @@ Toutes les commandes se lancent depuis le dossier du projet, environnement activ
 | `python -m pc_bot test-discord` | envoie une fiche d'exemple dans chaque salon |
 | `python -m pc_bot analyze "RTX 3070 pins tordus" 150` | montre comment le bot juge une annonce |
 | `python -m pc_bot prices` | prix médians observés par modèle |
+| `python -m pc_bot builds` | coût et marge des configurations de la section `builds` |
 | `python -m pc_bot -v once` | tournée avec logs détaillés (raison de chaque rejet) |
 | `python -m pc_bot clean-history -n` | montre les prix mal classés par d'anciennes versions (sans `-n` : les corrige) |
 | `python -m pc_bot diagnose` | teste l'accès à Vinted et Leboncoin et la lecture des annonces |

@@ -143,6 +143,22 @@ sources:
 #     - {query: "rtx 5070 ti", max_price: 750}
 watchlist: []
 
+# Configurations de PC à monter puis revendre : /pc configs sur Discord ou
+# « ./lancer.sh builds ». Chaque pièce compte au prix payé si elle est dans ton stock
+# (/stock), sinon au prix du marché observé. Les alertes des pièces utiles affichent
+# « Utile pour ta config ». Adapte les prix de revente à ce que tu vois partir.
+builds:
+  - name: "AM4 1080p"
+    sale_price: 650
+    parts: ["ryzen 5 5600", "b550", "ddr4 16go 3200", "rtx 3060 ti", "ssd nvme 1to",
+            "alim 650w gold"]
+    extras: {boitier: 45, ventirad: 15}
+  - name: "AM5 1440p"
+    sale_price: 1150
+    parts: ["ryzen 5 7600", "b650", "ddr5 32go 6000", "rtx 4070", "ssd nvme 1to",
+            "alim 750w gold"]
+    extras: {boitier: 60, ventirad: 25}
+
 # Bot Discord (facultatif, jeton DISCORD_BOT_TOKEN dans .env) : chaque membre du serveur
 # gère sa liste avec /souhait ajouter, /souhait liste, /souhait retirer, et reçoit ses
 # alertes en message privé. Limites pour ne pas multiplier les recherches.
