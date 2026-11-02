@@ -144,6 +144,18 @@ sources:
 #     - {query: "rtx 5070 ti", max_price: 750}
 watchlist: []
 
+# Configurations de PC à monter puis revendre (commande /pc configs et
+# « python -m pc_bot builds »). Chaque pièce est comptée au prix payé si elle est dans
+# ton stock (/stock), sinon au prix du marché. Les alertes des pièces utiles affichent
+# « Utile pour ta config ». Exemple :
+#   builds:
+#     - name: "AM4 1080p"
+#       sale_price: 650
+#       parts: ["ryzen 5 5600", "b550", "ddr4 16go 3200", "rtx 3060 ti", "ssd nvme 1to",
+#               "alim 650w gold"]
+#       extras: {boitier: 45, ventirad: 15}
+builds: []
+
 # Bot Discord (facultatif, jeton DISCORD_BOT_TOKEN dans .env) : chaque membre du serveur
 # gère sa liste avec /souhait ajouter, /souhait liste, /souhait retirer, et reçoit ses
 # alertes en message privé. Limites pour ne pas multiplier les recherches.

@@ -204,6 +204,19 @@ def cmd_prices(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_builds(settings: Settings, args: argparse.Namespace) -> int:
+    from .builds import BuildPlanner, load_builds
+
+    storage = Storage(settings.general["database"])
+    catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
+    prices = PriceEngine(storage, settings.pricing["history_days"],
+                         settings.pricing["min_samples"], settings.pricing.get("min_sales", 3))
+    text = BuildPlanner(catalog, prices).overview(load_builds(settings.builds))
+    print(text.replace("**", ""))
+    storage.close()
+    return 0
+
+
 def cmd_clean_history(settings: Settings, args: argparse.Namespace) -> int:
     from .pricing import stale_observations
 
@@ -248,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("price", type=float)
     analyze.add_argument("-d", "--description")
     sub.add_parser("prices", help="affiche l'historique des prix observés")
+    sub.add_parser("builds", help="coût et marge des configurations de PC (section builds)")
     backup = sub.add_parser("sauvegarde",
                             help="zip de .env, de la configuration et de la base de données")
     backup.add_argument("fichier", nargs="?", help="nom du zip (daté par défaut)")
@@ -265,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(settings, args.verbose)
     commands = {"run": cmd_run, "once": cmd_run, "test-discord": cmd_test_discord,
                 "analyze": cmd_analyze, "prices": cmd_prices, "diagnose": cmd_diagnose,
-                "sauvegarde": cmd_backup,
+                "sauvegarde": cmd_backup, "builds": cmd_builds,
                 "clean-history": cmd_clean_history}
     try:
         return commands[args.command](settings, args)

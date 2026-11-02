@@ -42,6 +42,8 @@ class Analyzer:
         self.prices = prices
         self.pricing = pricing
         self.include_full_pcs = include_full_pcs
+        # Clé de modèle -> configurations de PC (section « builds ») qui utilisent la pièce.
+        self.build_parts: dict[str, list[str]] = {}
 
     def evaluate(self, listing: Listing) -> Evaluation:
         classification = self.catalog.classify(listing.title, self.include_full_pcs,
@@ -193,6 +195,10 @@ class Analyzer:
         for component in components:
             reasons.extend(component.notes)
         if category not in MULTI_PART:
+            builds = self.build_parts.get(components[0].key)
+            if builds:
+                reasons.append("🧩 Utile pour ta config " + ", ".join(f"« {b} »" for b in builds)
+                               + ".")
             speed = self.prices.sell_speed(components[0].key)
             if speed:
                 reasons.append(f"Se revend en ~{speed.days:.0f} jour(s) d'après {speed.sales} "

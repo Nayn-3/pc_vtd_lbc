@@ -89,7 +89,7 @@ def test_alerts_go_to_category_channel_through_the_bot(analyzer):
     sent = []
     notifier = DiscordNotifier({"gpu": "https://hook/gpu"}, channels=CHANNELS,
                                post=lambda *a, **k: Response(204))
-    notifier.channel_sender = lambda channel, embed, content: sent.append(
+    notifier.channel_sender = lambda channel, embed, content, uid: sent.append(
         (channel, embed, content)) or True
     assert notifier.notify(deal(analyzer))
     assert notifier.status("✅ démarré")
@@ -116,6 +116,6 @@ def test_webhook_is_the_fallback_when_the_bot_fails(analyzer):
     notifier = DiscordNotifier({"gpu": "https://hook/gpu"}, channels=CHANNELS,
                                post=lambda url, json, timeout: calls.append(url)
                                or Response(204))
-    notifier.channel_sender = lambda channel, embed, content: False
+    notifier.channel_sender = lambda channel, embed, content, uid: False
     assert notifier.notify(deal(analyzer))
     assert calls == ["https://hook/gpu"]

@@ -106,8 +106,9 @@ def build_embed(evaluation: Evaluation) -> dict[str, Any]:
     return embed
 
 
-# Envoie dans un salon via le bot Discord : (salon, fiche ou None, texte ou None) -> envoyé ?
-ChannelSender = Callable[[str, "dict[str, Any] | None", "str | None"], bool]
+# Envoie dans un salon via le bot Discord : (salon, fiche ou None, texte ou None,
+# identifiant de l'annonce pour les boutons « Acheté » / « Pas intéressé ») -> envoyé ?
+ChannelSender = Callable[[str, "dict[str, Any] | None", "str | None", "str | None"], bool]
 
 
 def _rule_matches(rule: dict[str, Any], evaluation: Evaluation) -> bool:
@@ -180,7 +181,8 @@ class DiscordNotifier:
         embed = build_embed(evaluation)
         if self.channel_sender is not None:
             channel = channel_for(evaluation, self.channels, self.routes)
-            if channel and self.channel_sender(channel, embed, None):
+            uid = None if evaluation.listing.id == "test" else evaluation.listing.uid
+            if channel and self.channel_sender(channel, embed, None, uid):
                 return True
         url = (evaluation.watch and self.webhooks.get("watch")) or self.webhook_for(
             evaluation.classification.category)
@@ -193,7 +195,7 @@ class DiscordNotifier:
     def status(self, message: str) -> bool:
         default = self.channels.get("default")
         if self.channel_sender is not None and default:
-            if self.channel_sender(str(default), None, message):
+            if self.channel_sender(str(default), None, message, None):
                 return True
         url = self.webhooks.get("default")
         return bool(url) and self._send(url, {"username": "PC Bot", "content": message})
