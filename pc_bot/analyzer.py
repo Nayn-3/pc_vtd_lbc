@@ -75,6 +75,15 @@ class Analyzer:
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
             return evaluation
+        # Compte sans aucun avis qui vend nettement sous le marché : signature des arnaques
+        # (comptes créés pour l'occasion). Ne s'applique qu'une fois la réputation connue.
+        guard = self.pricing.get("scam_guard") or {}
+        max_discount = guard.get("new_account_max_discount")
+        if (max_discount is not None and listing.seller_reviews == 0
+                and evaluation.discount >= max_discount):
+            evaluation.rejection = (f"compte sans aucun avis et prix {percent(evaluation.discount)}"
+                                    " sous le marché : arnaque probable")
+            return evaluation
         evaluation.watchable = (category is not Category.KIT
                                 and condition.status is ConditionStatus.OK)
 
@@ -178,6 +187,18 @@ class Analyzer:
             warnings.extend(condition.warnings)
         if listing.seller_is_pro:
             reasons.append("Vendeur professionnel : garantie légale de conformité.")
+        if listing.seller_reviews:
+            stars = f"{listing.seller_rating * 5:.1f}/5 ".replace(".", ",") \
+                if listing.seller_rating is not None else ""
+            line = f"Vendeur : {stars}({listing.seller_reviews} avis)."
+            if listing.seller_rating is not None and listing.seller_reviews >= 3 \
+                    and listing.seller_rating < 0.8:
+                warnings.append(f"Note du vendeur faible : {line}")
+            else:
+                reasons.append(line)
+        elif listing.seller_reviews == 0:
+            warnings.append("Compte vendeur sans aucun avis : demande des photos datées avec "
+                            "ton pseudo et paie uniquement via la plateforme.")
 
         if reference.samples < self.prices.min_samples:
             warnings.append(f"Référence estimée : seulement {reference.samples} annonce(s) "
