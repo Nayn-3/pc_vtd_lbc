@@ -181,7 +181,8 @@ class WatchService:
                 Category.KIT, Category.PC):
             raise WatchError(
                 f"Je ne reconnais pas « {model} » comme un modèle précis. Exemples : "
-                "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go », « raspberry pi 5 8go »."
+                "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go », "
+                "« raspberry pi 5 8go »."
             )
         return classification.components[0]
 
