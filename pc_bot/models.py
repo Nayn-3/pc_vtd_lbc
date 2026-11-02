@@ -50,6 +50,9 @@ class Listing:
     condition: str | None = None
     seller: str | None = None
     seller_is_pro: bool = False
+    # Réputation du vendeur : nombre d'avis et note de 0 à 1 (None si inconnue).
+    seller_reviews: int | None = None
+    seller_rating: float | None = None
     description_checked: bool = True
     # Annonce retirée, vendue ou masquée (constaté en ouvrant sa page).
     unavailable: bool = False

@@ -76,6 +76,12 @@ def build_embed(evaluation: Evaluation) -> dict[str, Any]:
     where = source + (f" · {listing.location}" if listing.location else "")
     if listing.seller_is_pro:
         where += " · pro"
+    if listing.seller_reviews == 0:
+        where += "\n⚠️ vendeur sans avis"
+    elif listing.seller_reviews:
+        stars = f"⭐ {listing.seller_rating * 5:.1f}".replace(".", ",") \
+            if listing.seller_rating is not None else "⭐"
+        where += f"\n{stars} ({listing.seller_reviews} avis)"
     fields.append({"name": "📍 Source", "value": where, "inline": True})
     if evaluation.reasons:
         fields.append({"name": "✅ Pourquoi c'est intéressant",

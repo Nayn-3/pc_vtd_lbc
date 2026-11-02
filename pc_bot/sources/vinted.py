@@ -134,6 +134,10 @@ class VintedSource(Source):
                      final_url)
             listing.unavailable = True
             return
+        if availability_from_page(listing.id, final_url, page.text) != "active":
+            listing.unavailable = True  # déjà vendue ou masquée
+            return
+        listing.seller_reviews, listing.seller_rating = seller_reputation(page.text)
         description = extract_description(page.text)
         if description:
             listing.description = description

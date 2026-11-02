@@ -178,7 +178,12 @@ def parse_ad(ad: dict[str, Any]) -> Listing | None:
     location = ad.get("location") or {}
     city = " ".join(filter(None, [location.get("city"), location.get("zipcode")]))
     owner = ad.get("owner") or {}
-    condition = ad_attributes(ad).get("condition") or {}
+    attributes = ad_attributes(ad)
+    condition = attributes.get("condition") or {}
+    reviews = to_float((attributes.get("rating_count") or {}).get("value"))
+    rating = to_float((attributes.get("rating_score") or {}).get("value"))
+    if rating is not None and rating > 1:
+        rating /= 5  # note sur 5 ramenée entre 0 et 1
     return Listing(
         source="leboncoin",
         id=str(ad_id),
@@ -191,5 +196,7 @@ def parse_ad(ad: dict[str, Any]) -> Listing | None:
         published_at=_parse_date(ad.get("first_publication_date") or ad.get("index_date")),
         seller=owner.get("name"),
         seller_is_pro=owner.get("type") == "pro",
+        seller_reviews=int(reviews) if reviews is not None else None,
+        seller_rating=rating,
         condition=condition.get("value_label"),
     )

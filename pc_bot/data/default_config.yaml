@@ -50,6 +50,10 @@ pricing:
     resale_discount: 0.10
   # Remise minimale exigée pour un composant avec un défaut réparable.
   repairable_threshold: 0.45
+  # Compte vendeur sans aucun avis : rejeté s'il vend à au moins ce pourcentage sous le
+  # marché (arnaques sur comptes créés pour l'occasion). null pour désactiver.
+  scam_guard:
+    new_account_max_discount: 0.10
   # Sous ce ratio du prix de référence, l'annonce est jugée suspecte (arnaque, boîte vide...).
   scam_ratio: 0.15
   # Prix maximum par catégorie ("pas trop cher").

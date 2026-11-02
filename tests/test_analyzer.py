@@ -145,3 +145,21 @@ def test_small_net_margin_is_rejected(analyzer):
 def test_buyer_total_and_shipping_from_listing_are_used(analyzer):
     ev = analyzer.evaluate(listing("RTX 3070", 150, buyer_total=158.2, shipping_price=4.5))
     assert ev.purchase_cost == 162.7
+
+
+def test_new_account_selling_far_below_market_is_rejected(analyzer):
+    # Arnaque à la RTX 5070 Ti republiée depuis de nouveaux comptes (01/11/2026).
+    scam = listing("RTX 3070 Gaming X", 200, "Neuve", seller_reviews=0)
+    assert "compte sans aucun avis" in analyzer.evaluate(scam).rejection
+    honest = listing("RTX 3070 Gaming X", 240, "Fonctionne", uid="2", seller_reviews=0)
+    ev = analyzer.evaluate(honest)  # 4 % sous le marché : accepté, avec avertissement
+    assert ev.rejection is None or "compte" not in ev.rejection
+
+
+def test_seller_reputation_in_fiche(analyzer):
+    good = analyzer.evaluate(listing("RTX 3070", 180, "Fonctionne parfaitement",
+                                     seller_reviews=109, seller_rating=0.92))
+    assert "Vendeur : 4,6/5 (109 avis)." in good.reasons
+    bad = analyzer.evaluate(listing("RTX 3070", 180, "Fonctionne parfaitement", uid="2",
+                                    seller_reviews=12, seller_rating=0.6))
+    assert any("Note du vendeur faible" in w for w in bad.warnings)
