@@ -70,11 +70,41 @@ def test_reference_uses_sales_once_enough(storage):
     assert speed.sales == 2 and 3 <= speed.days <= 4
 
 
+def vinted_page(item_id, can_buy, instant_buy, hidden=False, reserved=False):
+    """Extrait de la structure réelle d'une page d'article (annonce vendue du 02/11/2026)."""
+    import json
+
+    def js(value):
+        return "true" if value else "false"
+
+    similar = '{"id":"999","can_buy":false,"instant_buy":false,"is_hidden":false}'
+    item = (f'{{"business":false,"can_buy":{js(can_buy)},"id":"{item_id}",'
+            f'"instant_buy":{js(instant_buy)},"is_hidden":{js(hidden)},'
+            f'"is_reserved":{js(reserved)},"seller_id":"1"}}')
+    chunk = json.dumps(f"5:[{similar},{item}]")
+    return f"<script>self.__next_f.push([1,{chunk}])</script>"
+
+
 def test_vinted_availability():
+    url = "https://www.vinted.fr/items/12-rtx"
     assert vinted_availability("12", "https://www.vinted.fr/", "<html>") == "gone"
-    page = '<script>self.__next_f.push([1,"{\\"is_closed\\":true}"])</script>'
-    assert vinted_availability("12", "https://www.vinted.fr/items/12-rtx", page) == "sold"
-    assert vinted_availability("12", "https://www.vinted.fr/items/12-rtx", "<html>") == "active"
+    assert vinted_availability("12", url, vinted_page("12", False, False)) == "sold"
+    assert vinted_availability("12", url, vinted_page("12", True, True)) == "active"
+    assert vinted_availability("12", url, vinted_page("12", False, False, reserved=True)) \
+        == "active"
+    assert vinted_availability("12", url, vinted_page("12", False, False, hidden=True)) == "gone"
+    assert vinted_availability("12", url, "<html>") == "active"
+
+
+def test_vinted_seller_reputation():
+    import json
+
+    from pc_bot.sources.vinted import seller_reputation
+
+    chunk = json.dumps('{"feedback_count":109,"feedback_reputation":0.92}')
+    page = f"<script>self.__next_f.push([1,{chunk}])</script>"
+    assert seller_reputation(page) == (109, 0.92)
+    assert seller_reputation("<html>") == (None, None)
 
 
 def test_leboncoin_availability():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import re
 import time
@@ -19,9 +20,10 @@ from .embedded import collect, flight_text, json_objects_at, json_values_at
 log = logging.getLogger(__name__)
 
 SESSION_MAX_AGE = 45 * 60
-# Marqueurs d'un article vendu dans les données de sa page.
-SOLD_MARKERS = re.compile(r'"is_closed"\s*:\s*true|"is_sold"\s*:\s*true'
-                          r'|"item_closing_action"\s*:\s*"sold"')
+# État d'un article dans les données de sa page (relevé sur une vraie annonce vendue le
+# 02/11/2026) : vendu => "can_buy":false et "instant_buy":false ; masqué => "is_hidden":true.
+SELLER_REVIEWS = re.compile(r'"feedback_count"\s*:\s*(\d+)')
+SELLER_RATING = re.compile(r'"feedback_reputation"\s*:\s*([\d.]+)')
 META_DESCRIPTION = re.compile(
     r'<meta[^>]+(?:property="og:description"|name="description")[^>]+content="([^"]*)"', re.I
 )
@@ -138,10 +140,50 @@ class VintedSource(Source):
             listing.description_checked = True
 
 
+FLAG_NAMES = ("can_buy", "instant_buy", "is_hidden", "is_reserved")
+_decoder = json.JSONDecoder()
+
+
+def item_flags(listing_id: str, page: str) -> dict[str, bool]:
+    """Indicateurs (can_buy, instant_buy, is_hidden, is_reserved) de l'article lui-même,
+    et non des articles « similaires » affichés sur la même page."""
+    text = flight_text(page) or page
+    for match in re.finditer(rf'"id"\s*:\s*"?{re.escape(listing_id)}"?[,}}]', text):
+        # Remonte jusqu'à l'accolade ouvrante de l'objet qui porte cet identifiant.
+        start = match.start()
+        for _ in range(60):
+            start = text.rfind("{", 0, start)
+            if start < 0 or match.start() - start > 4000:
+                break
+            try:
+                obj, end = _decoder.raw_decode(text, start)
+            except ValueError:
+                continue
+            if end > match.start() and isinstance(obj, dict) \
+                    and str(obj.get("id")) == listing_id and "can_buy" in obj:
+                return {k: bool(obj[k]) for k in FLAG_NAMES if isinstance(obj.get(k), bool)}
+    return {}
+
+
 def availability_from_page(listing_id: str, final_url: str, page: str) -> str:
     if f"/items/{listing_id}" not in final_url:
         return "gone"  # supprimé : Vinted redirige vers l'accueil
-    return "sold" if SOLD_MARKERS.search(flight_text(page) or page) else "active"
+    flags = item_flags(listing_id, page)
+    if flags.get("is_hidden"):
+        return "gone"
+    if flags.get("is_reserved"):
+        return "active"  # réservé : pas encore vendu
+    if flags.get("can_buy") is False and flags.get("instant_buy") is False:
+        return "sold"
+    return "active"
+
+
+def seller_reputation(page: str) -> tuple[int | None, float | None]:
+    """(nombre d'avis, note de 0 à 1) du vendeur, affichés sur la page de l'article."""
+    text = flight_text(page) or page
+    reviews, rating = SELLER_REVIEWS.search(text), SELLER_RATING.search(text)
+    return (int(reviews.group(1)) if reviews else None,
+            float(rating.group(1)) if rating else None)
 
 
 def parse_item(item: dict[str, Any], base_url: str = "https://www.vinted.fr") -> Listing | None:
