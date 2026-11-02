@@ -154,3 +154,23 @@ def test_genuine_empty_search_is_not_a_block():
     client = FakeClient({"/catalog?": FakeResponse(text=empty)})
     assert VintedSource(client, {}).search(Search("rtx 9090")) == []
     assert client.resets == 0
+
+
+def test_enrich_reads_reputation_and_detects_sold_items():
+    import json
+
+    def page(can_buy):
+        flag = "true" if can_buy else "false"
+        data = json.dumps(f'{{"id":"5123456789","can_buy":{flag},"instant_buy":{flag},'
+                          f'"is_hidden":false,"is_reserved":false}}'
+                          ',{"feedback_count":0,"feedback_reputation":0}')
+        return (f'<meta name="description" content="Neuve"><script>'
+                f'self.__next_f.push([1,{data}])</script>')
+
+    url = "https://www.vinted.fr/items/5123456789-carte"
+    active = parse_item(CATALOG["items"][0])
+    VintedSource(FakeClient({"/items/": RedirectedResponse(url, page(True))}), {}).enrich(active)
+    assert active.seller_reviews == 0 and not active.unavailable
+    sold = parse_item(CATALOG["items"][0])
+    VintedSource(FakeClient({"/items/": RedirectedResponse(url, page(False))}), {}).enrich(sold)
+    assert sold.unavailable

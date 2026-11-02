@@ -89,3 +89,11 @@ def test_hand_delivery_kept_when_filter_disabled():
     client = FakeClient({"api.leboncoin.fr": FakeResponse(DATA)})
     source = LeboncoinSource(client, {"mode": "api", "shippable_only": False})
     assert len(source.search(Search("rtx"))) == 3
+
+
+def test_parse_ad_reads_seller_rating():
+    ad = dict(DATA["ads"][0])
+    ad["attributes"] = ad["attributes"] + [{"key": "rating_count", "value": "14"},
+                                           {"key": "rating_score", "value": "0.95"}]
+    listing = parse_ad(ad)
+    assert (listing.seller_reviews, listing.seller_rating) == (14, 0.95)
