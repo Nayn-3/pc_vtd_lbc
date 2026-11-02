@@ -29,6 +29,7 @@ SAMPLES = {
     Category.SSD: ("Samsung 980 Pro SSD NVMe 2To", 80),
     Category.PSU: ("Alimentation Corsair RM850x 80+ Gold", 40),
     Category.KIT: ("Kit Ryzen 5 7600 + B650 + 32Go DDR5", 280),
+    Category.PC: ("PC Gamer Ryzen 5 5600 RTX 3070 16Go DDR4 SSD 1To", 420),
 }
 
 
