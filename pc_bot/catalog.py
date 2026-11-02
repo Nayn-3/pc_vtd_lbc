@@ -416,7 +416,8 @@ class ComponentCatalog:
             (Category.PSU, self.find_psus),
         ]
 
-    def classify(self, title: str, include_full_pcs: bool = False) -> Classification:
+    def classify(self, title: str, include_full_pcs: bool = False,
+                 description: str = "") -> Classification:
         text = normalize(title)
         if WANTED.search(text):
             return Classification(None, rejection="annonce de recherche, pas de vente")
@@ -429,8 +430,11 @@ class ComponentCatalog:
         full_pc = FULL_PC.search(text) or (
             FULL_PC_WEAK.search(text) and not COMPONENT_FIRST.search(text)
         )
-        if full_pc and not include_full_pcs:
-            return Classification(None, rejection="PC complet")
+        if full_pc:
+            if not include_full_pcs:
+                return Classification(None, rejection="PC complet")
+            # La configuration est souvent détaillée dans la description plutôt que le titre.
+            return self.classify_full_pc(f"{text} {normalize(description[:1500])}")
 
         found = {category: detect(text) for category, detect in self.detectors}
         found = {category: comps for category, comps in found.items() if comps}
@@ -463,6 +467,43 @@ class ComponentCatalog:
         if len(found[primary]) > 1:
             return Classification(None, rejection="plusieurs modèles cités dans le titre")
         return Classification(primary, found[primary])
+
+
+    def classify_full_pc(self, text: str) -> Classification:
+        """PC complet : composants reconnus + estimation des pièces non détaillées."""
+        gpus, cpus = self.find_gpus(text), self.find_cpus(text)
+        if not gpus or not cpus:
+            missing = "carte graphique" if not gpus else "processeur"
+            return Classification(None, rejection=f"PC complet : {missing} non identifié(e)")
+        gpu, cpu = gpus[0], cpus[0]
+        cfg = self.data["full_pc"]
+        ddr = _platform_ddr([cpu])
+        components = [gpu, cpu]
+        ram = self.find_ram(text, ddr)
+        components.append(ram[0] if ram else self._estimated(
+            Category.RAM, f"{ddr}-{cfg['default_ram_gb']}",
+            f"RAM {ddr.upper()} {cfg['default_ram_gb']} Go",
+            self.data["ram"]["price_per_gb"][ddr] * cfg["default_ram_gb"]))
+        ssds = self.find_ssds(text)
+        components.append(ssds[0] if ssds else self._estimated(
+            Category.SSD, f"ssd-{cfg['default_ssd_gb']}", f"SSD {cfg['default_ssd_gb']} Go",
+            self.data["ssd"]["price_per_tb"]["nvme"] * cfg["default_ssd_gb"] / 1000 * 0.75))
+        boards = self.find_motherboards(text)
+        board_price = cfg["motherboard_by_platform"].get(cpu.platform or "", 60)
+        components.append(boards[0] if boards else self._estimated(
+            Category.MOTHERBOARD, f"carte-mere-{(cpu.platform or 'x').lower()}",
+            f"carte mère {cpu.platform or ''}".strip(), board_price))
+        psus = self.find_psus(text)
+        psu_price = cfg["psu_high_end"] if gpu.ref_price > 400 else cfg["psu"]
+        components.append(psus[0] if psus else self._estimated(
+            Category.PSU, "alimentation", "alimentation", psu_price))
+        components.append(self._estimated(Category.PC, "boitier-ventirad", "boîtier et ventirad",
+                                          cfg["case"] + cfg["cooler"]))
+        return Classification(Category.PC, components)
+
+    def _estimated(self, category: Category, key: str, label: str, price: float) -> Component:
+        """Pièce non détaillée dans l'annonce, estimée au prix d'entrée de gamme."""
+        return Component(category, f"estimation:{key}", f"{label} (estimé)", round(price, 2))
 
 
 def _ram_speed(text: str, ddr: str) -> int | None:

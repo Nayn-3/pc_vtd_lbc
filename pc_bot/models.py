@@ -15,6 +15,7 @@ class Category(StrEnum):
     SSD = "ssd"
     PSU = "psu"
     KIT = "kit"
+    PC = "pc"
 
     @property
     def label(self) -> str:
@@ -29,6 +30,7 @@ CATEGORY_LABELS = {
     Category.SSD: "SSD",
     Category.PSU: "Alimentation",
     Category.KIT: "Kit / lot",
+    Category.PC: "PC complet",
 }
 
 
