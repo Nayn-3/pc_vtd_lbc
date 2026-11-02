@@ -250,6 +250,17 @@ motherboard:
   b860: [110, LGA1851, DDR5]
   z890: [180, LGA1851, DDR5]
 
+# PC complets : valeur en pièces détachées = composants reconnus dans l'annonce
+# + estimation des pièces rarement détaillées (carte mère, alimentation, boîtier...).
+full_pc:
+  motherboard_by_platform: {AM4: 50, AM5: 90, LGA1200: 45, LGA1700: 70, LGA1851: 110}
+  psu: 40              # alimentation d'entrée de gamme
+  psu_high_end: 70     # pour une carte graphique de plus de 400 €
+  case: 35
+  cooler: 10
+  default_ram_gb: 16   # si la RAM n'est pas indiquée
+  default_ssd_gb: 500  # si le stockage n'est pas indiqué
+
 ram:
   # Prix au Go, capacité minimale retenue.
   price_per_gb:

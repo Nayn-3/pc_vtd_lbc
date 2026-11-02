@@ -167,7 +167,8 @@ class WatchService:
 
     def resolve(self, model: str):
         classification = self.catalog.classify(model)
-        if len(classification.components) != 1 or classification.category is Category.KIT:
+        if len(classification.components) != 1 or classification.category in (
+                Category.KIT, Category.PC):
             raise WatchError(
                 f"Je ne reconnais pas « {model} » comme un modèle précis. Exemples : "
                 "« rtx 5070 ti », « ryzen 7 7800x3d », « b650 », « ddr5 32go »."

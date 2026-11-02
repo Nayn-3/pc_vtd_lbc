@@ -344,6 +344,21 @@ searches:                       # remplace entièrement la liste des recherches
   - {query: "b550", max_price: 150}
 ```
 
+### PC complets
+
+Les PC gamer d'occasion sont signalés dans `#pc-complets` (à créer avec `/salons creer`)
+quand leur prix est nettement inférieur à la **valeur de leurs pièces détachées** :
+
+- la **carte graphique et le processeur** doivent être identifiés (dans le titre, ou dans
+  la description sur Leboncoin) ; RAM, SSD, carte mère et alimentation le sont s'ils sont
+  indiqués, sinon ils sont **estimés au prix d'entrée de gamme** (section `full_pc` du
+  catalogue), et la fiche le signale ;
+- il faut au moins **25 % sous la valeur des pièces** (`pricing.pc_deal_threshold`), port
+  d'environ 30 € compris dans la marge ;
+- PC portables, PC de bureau sans carte graphique et mini PC sont écartés.
+
+Pour ne plus les recevoir : `general.include_full_pcs: false`.
+
 ### Marge nette, ventes constatées et surveillance
 
 - **Marge nette** : chaque alerte indique le coût réel (prix + frais acheteur Vinted ou

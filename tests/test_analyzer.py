@@ -163,3 +163,24 @@ def test_seller_reputation_in_fiche(analyzer):
     bad = analyzer.evaluate(listing("RTX 3070", 180, "Fonctionne parfaitement", uid="2",
                                     seller_reviews=12, seller_rating=0.6))
     assert any("Note du vendeur faible" in w for w in bad.warnings)
+
+
+
+def test_underpriced_full_pc_is_a_deal(storage, pricing_config):
+    from pc_bot.analyzer import Analyzer
+    from pc_bot.catalog import ComponentCatalog
+    from pc_bot.pricing import PriceEngine
+
+    analyzer = Analyzer(ComponentCatalog.load(), PriceEngine(storage, min_samples=3),
+                        pricing_config, include_full_pcs=True)
+    title = "PC Gamer Ryzen 5 5600 RTX 3060 16Go DDR4 SSD 1To"
+    parts = analyzer.evaluate(listing(title, 1400)).reference.value
+    ev = analyzer.evaluate(listing(title, round(parts * 0.6), "Fonctionne parfaitement", uid="2"))
+    assert ev.is_deal, ev.rejection
+    assert ev.classification.category is Category.PC
+    assert any(r.startswith("Valeur en pièces détachées") for r in ev.reasons)
+    assert any("estimées" in w for w in ev.warnings)
+    assert not ev.watchable
+    # 20 % sous la valeur des pièces : pas assez pour un PC (seuil de 25 %).
+    near = analyzer.evaluate(listing(title, round(parts * 0.8), "Fonctionne", uid="3"))
+    assert not near.is_deal

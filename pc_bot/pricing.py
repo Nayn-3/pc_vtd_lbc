@@ -27,7 +27,7 @@ def stale_observations(storage: Storage, catalog: ComponentCatalog
     for uid, key, price, title in storage.observations_with_titles():
         classification = catalog.classify(title)
         components = classification.components
-        if classification.category in (None, Category.KIT):
+        if classification.category in (None, Category.KIT, Category.PC):
             reason = classification.rejection or "kit"
         elif not MIN_RATIO <= price / components[0].ref_price <= MAX_RATIO:
             reason = "prix aberrant"

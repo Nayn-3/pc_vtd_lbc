@@ -150,9 +150,29 @@ def test_rejections(catalog, title, reason):
     assert reason in result.rejection
 
 
-def test_full_pcs_can_be_enabled(catalog):
-    result = catalog.classify("PC gamer RTX 3060", include_full_pcs=True)
-    assert result.category is Category.GPU
+def test_full_pc_is_valued_as_parts(catalog):
+    result = catalog.classify("PC Gamer Ryzen 5 5600 RTX 3060 16Go DDR4 SSD 1To",
+                              include_full_pcs=True)
+    assert result.category is Category.PC
+    found = keys(result)
+    assert found[:4] == ["gpu:rtx 3060", "cpu:ryzen 5 5600", "ram:ddr4-16",
+                         "ssd:nvme-1000"]
+    assert "estimation:carte-mere-am4" in found and "estimation:alimentation" in found
+
+
+def test_full_pc_specs_can_come_from_the_description(catalog):
+    result = catalog.classify("PC Gamer très bon état", include_full_pcs=True,
+                              description="Config : i5-12400F, RTX 4060, 32 Go DDR4, 1 To NVMe")
+    assert result.category is Category.PC
+    assert {"gpu:rtx 4060", "cpu:i5 12400f", "ram:ddr4-32"} <= set(keys(result))
+    assert "estimation:carte-mere-lga1700" in keys(result)
+
+
+def test_full_pc_without_gpu_or_cpu_is_rejected(catalog):
+    office = catalog.classify("PC de bureau Intel Core i5 8 Go Windows 11", include_full_pcs=True)
+    assert office.category is None and "carte graphique" in office.rejection
+    assert catalog.classify("PC Gamer RTX 3060", include_full_pcs=True).category is None
+    assert catalog.classify("PC Gamer RTX 3060 Ryzen 5 5600").rejection == "PC complet"
 
 
 def test_overrides_replace_reference_price():

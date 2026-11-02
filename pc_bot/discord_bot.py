@@ -279,7 +279,7 @@ class DiscordBot:
                                public="afficher la réponse à tout le salon")
         @app_commands.choices(categorie=[
             app_commands.Choice(name=CATEGORY_LABELS[c], value=c.value)
-            for c in Category if c is not Category.KIT
+            for c in Category if c not in (Category.KIT, Category.PC)
         ])
         async def leaderboard(interaction: discord.Interaction,
                          categorie: app_commands.Choice[str] | None = None,
