@@ -103,7 +103,7 @@ def test_small_or_laptop_ram_is_ignored(catalog):
 
 
 def test_ssd_and_psu_detection(catalog):
-    assert keys(catalog.classify("Samsung 980 Pro SSD NVMe 1To")) == ["ssd:nvme-1000"]
+    assert keys(catalog.classify("Samsung 980 Pro SSD NVMe 1To")) == ["ssd:nvme-1000-gen4"]
     assert keys(catalog.classify("SSD Crucial MX500 SATA 1to")) == ["ssd:sata-1000"]
     assert keys(catalog.classify("Alimentation Corsair RM850x 80+ Gold")) == ["psu:850-gold"]
     assert keys(catalog.classify("Alim be quiet 650W bronze")) == ["psu:650-bronze"]
@@ -235,8 +235,8 @@ def test_likely_fake_ssds_are_rejected(catalog, title):
 
 
 def test_genuine_ssds_are_kept(catalog):
-    assert keys(catalog.classify("Samsung 990 Pro 4To NVMe")) == ["ssd:nvme-4000"]
-    assert keys(catalog.classify("WD Black SN850X 2To")) == ["ssd:nvme-2000"]
+    assert keys(catalog.classify("Samsung 990 Pro 4To NVMe")) == ["ssd:nvme-4000-gen4"]
+    assert keys(catalog.classify("WD Black SN850X 2To")) == ["ssd:nvme-2000-gen4"]
     assert keys(catalog.classify("SSD NVMe 1To")) == ["ssd:nvme-1000"]
 
 
@@ -311,3 +311,30 @@ def test_gpu_variant_value_and_warning(catalog):
     assert small.ref_price < usual.ref_price
     assert small.label == "RTX 3060 8 Go"
     assert any("8 Go" in note for note in usual.notes)
+
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Samsung SSD 970 EVO 1TB nvme", "ssd:nvme-1000-gen3"),  # annonce réelle du 31/10
+        ("SSD Samsung 980 1To", "ssd:nvme-1000-gen3"),
+        ("Samsung 980 Pro 1To", "ssd:nvme-1000-gen4"),
+        ("Crucial P3 1To NVMe", "ssd:nvme-1000-gen3"),
+        ("Crucial P3 Plus 1To", "ssd:nvme-1000-gen4"),
+        ("Crucial T700 2To", "ssd:nvme-2000-gen5"),
+        ("SSD NVMe 1To PCIe 4.0", "ssd:nvme-1000-gen4"),
+        ("SSD NVMe Gen3 512Go", "ssd:nvme-512-gen3"),
+        ("SSD NVMe 1To", "ssd:nvme-1000"),
+    ],
+)
+def test_ssd_generation(catalog, title, expected):
+    assert keys(catalog.classify(title)) == [expected]
+
+
+def test_older_ssd_generation_is_worth_less(catalog):
+    gen3 = catalog.classify("Samsung 970 EVO 1To").components[0]
+    gen4 = catalog.classify("Samsung 990 Pro 1To").components[0]
+    gen5 = catalog.classify("Crucial T700 1To").components[0]
+    assert gen3.ref_price < gen4.ref_price < gen5.ref_price
+    assert gen3.label == "SSD NVMe 1 To (PCIe 3.0)"

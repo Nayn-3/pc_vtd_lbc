@@ -278,6 +278,16 @@ ssd:
     sata: 70
   min_capacity_gb: 480
   max_capacity_gb: 8000
+  # Génération PCIe des SSD NVMe : prix multiplié et historique séparé quand elle est connue
+  # (écrite dans le titre, ou déduite du modèle). Testées de la plus récente à la plus ancienne.
+  generation_multiplier: {3: 0.75, 4: 1.0, 5: 1.4}
+  generation_models:
+    5: [t700, t705, mp700, firecuda 540, sn8100, 9100 pro]
+    4: [980 pro, 990 pro, 990 evo, sn770, sn850, sn850x, sn580, p3 plus, p5 plus, t500, kc3000,
+        nv2, nv3, mp600, fury renegade, firecuda 530, fx900, lexar nm790, nm790, nm710, kc3000,
+        black sn850x, mp44, a80, s70]
+    3: [970 evo plus, 970 evo, 970 pro, 980, 960 evo, 960 pro, sn550, sn570, sn750, sn530, p1,
+        p2, p3, p5, mp510, a2000, nv1, 660p, 665p, 670p, sx8200, mp33, a2000]
   # Faux SSD à capacité truquée : sans marque reconnue, un SSD d'au moins cette capacité
   # est rejeté, et les noms de modèles inventés (imitations de Samsung) aussi.
   fake_risk_min_gb: 2000
