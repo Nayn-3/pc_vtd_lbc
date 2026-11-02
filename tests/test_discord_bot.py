@@ -67,7 +67,25 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     names = {command.qualified_name for command in bot.tree.walk_commands()}
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
             "statut", "salons liste", "salons creer", "salons test", "leaderboard",
-            "ignorer"} <= names
+            "ignorer", "stock liste", "stock ajouter", "stock vendu", "stock retirer",
+            "stock bilan"} <= names
+
+
+def test_alert_buttons_survive_restarts():
+    import asyncio
+    import re
+
+    from pc_bot.discord_bot import BuyButton, SkipButton, alert_view, price_value
+
+    async def build():
+        return [item.custom_id for item in alert_view("leboncoin:3012345678").children]
+
+    ids = asyncio.run(build())
+    assert ids == ["pcbot:buy:leboncoin:3012345678", "pcbot:skip:leboncoin:3012345678"]
+    assert re.fullmatch(BuyButton.__discord_ui_compiled_template__, ids[0])["uid"] == \
+        "leboncoin:3012345678"
+    assert re.fullmatch(SkipButton.__discord_ui_compiled_template__, ids[1])
+    assert price_value("245,50 €") == 245.5
 
 
 def test_ssl_certificates_default_to_certifi(tmp_path, monkeypatch):

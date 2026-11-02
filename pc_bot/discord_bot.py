@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import threading
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -20,6 +21,7 @@ from discord import app_commands
 from .analyzer import Analyzer
 from .catalog import ComponentCatalog
 from .config import Settings
+from .inventory import Inventory, InventoryError, InventoryService
 from .models import CATEGORY_LABELS, Category, Evaluation
 from .notifier import build_embed
 from .pricing import PriceEngine
@@ -65,8 +67,10 @@ class DiscordBot:
         self.fallback_channel_id: int | None = config.get("watch_channel_id")
         self.status = status
         self.client = discord.Client(intents=discord.Intents.default())
+        self.client.pc_bot = self  # type: ignore[attr-defined]  (boutons persistants)
         self.tree = app_commands.CommandTree(self.client)
         self.service: WatchService | None = None
+        self.inventory: InventoryService | None = None
         self.analyzer: Analyzer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ready = threading.Event()
@@ -103,6 +107,7 @@ class DiscordBot:
             max_per_user=self.settings.discord.get("max_watches_per_user", 3),
             max_models=self.settings.discord.get("max_watch_models", 8),
         )
+        self.inventory = InventoryService(Inventory(database), catalog, prices)
         try:
             self._loop.run_until_complete(self.client.start(self.token))
         except discord.LoginFailure:
@@ -140,7 +145,7 @@ class DiscordBot:
         return [channel for guild in guilds for channel in guild.text_channels]
 
     def send_to_channel(self, ref: str, embed: dict[str, Any] | None,
-                        content: str | None) -> bool:
+                        content: str | None, uid: str | None = None) -> bool:
         if not self._ready.is_set() or self._loop is None:
             return False
         channel = resolve_channel(self.text_channels(), ref)
@@ -149,8 +154,9 @@ class DiscordBot:
                         ref)
             return False
         future = asyncio.run_coroutine_threadsafe(
-            channel.send(content=content,
-                         embed=discord.Embed.from_dict(embed) if embed else None),
+            self._send_with_buttons(channel, content=content,
+                                    embed=discord.Embed.from_dict(embed) if embed else None,
+                                    uid=uid),
             self._loop,
         )
         try:
@@ -166,7 +172,9 @@ class DiscordBot:
             log.warning("Bot Discord pas encore connecté : alerte pour %s non envoyée", owner)
             return False
         future = asyncio.run_coroutine_threadsafe(
-            self._send_alert(int(owner), to_discord_embed(evaluation)), self._loop
+            self._send_alert(int(owner), to_discord_embed(evaluation),
+                             None if evaluation.listing.id == "test" else evaluation.listing.uid),
+            self._loop,
         )
         try:
             return future.result(30)
@@ -174,10 +182,16 @@ class DiscordBot:
             log.exception("Échec de l'envoi de l'alerte à %s", owner)
             return False
 
-    async def _send_alert(self, user_id: int, embed: discord.Embed) -> bool:
+    async def _send_with_buttons(self, target: Any, *, uid: str | None, **kwargs: Any) -> Any:
+        if uid:
+            kwargs["view"] = alert_view(uid)
+        return await target.send(**kwargs)
+
+    async def _send_alert(self, user_id: int, embed: discord.Embed,
+                          uid: str | None = None) -> bool:
         try:
             user = self.client.get_user(user_id) or await self.client.fetch_user(user_id)
-            await user.send(embed=embed)
+            await self._send_with_buttons(user, embed=embed, uid=uid)
             return True
         except discord.HTTPException as exc:
             log.info("Message privé impossible pour %s (HTTP %s, code %s : %s), essai dans le "
@@ -186,7 +200,8 @@ class DiscordBot:
             return False
         channel = (self.client.get_channel(self.fallback_channel_id)
                    or await self.client.fetch_channel(self.fallback_channel_id))
-        await channel.send(  # type: ignore[union-attr]
+        await self._send_with_buttons(
+            channel, uid=uid,
             content=f"<@{user_id}> une annonce correspond à ta liste de souhaits :",
             embed=embed, allowed_mentions=discord.AllowedMentions(users=True),
         )
@@ -197,6 +212,8 @@ class DiscordBot:
     def _register_events(self) -> None:
         @self.client.event
         async def setup_hook() -> None:
+            # Boutons des alertes : toujours actifs, même après un redémarrage du bot.
+            self.client.add_dynamic_items(BuyButton, SkipButton)
             # Sur un serveur précis, les commandes apparaissent immédiatement ; en global,
             # Discord peut mettre jusqu'à une heure à les afficher.
             try:
@@ -273,6 +290,7 @@ class DiscordBot:
 
         self.tree.add_command(group)
         self._register_channel_commands(reply)
+        self._register_stock_commands()
 
         @self.tree.command(name="leaderboard", description="Modèles les plus vus et leurs prix")
         @app_commands.describe(categorie="filtrer une catégorie", nombre="nombre de lignes",
@@ -375,10 +393,151 @@ class DiscordBot:
 
         self.tree.add_command(salons)
 
+    def _register_stock_commands(self) -> None:
+        stock = app_commands.Group(name="stock", description="Tes achats, reventes et marges")
+
+        async def answer(interaction: discord.Interaction, action: Callable[[], str]) -> None:
+            try:
+                message = action()
+            except InventoryError as exc:
+                message = f"❌ {exc}"
+            await interaction.response.send_message(message, ephemeral=True)
+
+        def owner(interaction: discord.Interaction) -> str:
+            return str(interaction.user.id)
+
+        @stock.command(name="liste", description="Voir ton stock et sa valeur actuelle")
+        async def liste(interaction: discord.Interaction) -> None:
+            await answer(interaction, lambda: self._stock.describe_stock(owner(interaction)))
+
+        @stock.command(name="ajouter", description="Ajouter un achat fait hors du bot")
+        @app_commands.describe(article="ex. RTX 3070 Founders", prix="prix payé, frais compris")
+        async def ajouter(interaction: discord.Interaction, article: str,
+                          prix: app_commands.Range[float, 0.01, 100000.0]) -> None:
+            await answer(interaction, lambda: self._stock.add_manual(owner(interaction),
+                                                                     article, prix))
+
+        @stock.command(name="vendu", description="Enregistrer la revente d'un article")
+        @app_commands.describe(article="article de ton stock", prix="prix de revente encaissé")
+        async def vendu(interaction: discord.Interaction, article: int,
+                        prix: app_commands.Range[float, 0.0, 100000.0]) -> None:
+            await answer(interaction, lambda: self._stock.sell(owner(interaction), article,
+                                                               prix))
+
+        @stock.command(name="retirer", description="Supprimer un article (erreur de saisie)")
+        @app_commands.describe(article="article à supprimer")
+        async def retirer(interaction: discord.Interaction, article: int) -> None:
+            await answer(interaction, lambda: self._stock.remove(owner(interaction), article))
+
+        @stock.command(name="bilan", description="Achats, ventes et marge réalisée")
+        @app_commands.describe(jours="période en jours (30 par défaut)")
+        async def bilan(interaction: discord.Interaction,
+                        jours: app_commands.Range[int, 1, 3650] = 30) -> None:
+            await answer(interaction, lambda: self._stock.report(owner(interaction), jours))
+
+        async def items_choices(interaction: discord.Interaction,
+                                current: str) -> list[app_commands.Choice[int]]:
+            items = self._stock.inventory.in_stock(owner(interaction))
+            return [app_commands.Choice(name=f"{i.id} · {i.title[:80]}", value=i.id)
+                    for i in items if current.lower() in f"{i.id} {i.title}".lower()][:25]
+
+        vendu.autocomplete("article")(items_choices)
+        retirer.autocomplete("article")(items_choices)
+        self.tree.add_command(stock)
+
+    @property
+    def _stock(self) -> InventoryService:
+        assert self.inventory is not None
+        return self.inventory
+
     @property
     def _service(self) -> WatchService:
         assert self.service is not None
         return self.service
+
+
+# -- Boutons sous les alertes ----------------------------------------------------------------
+# Boutons « persistants » : leur identifiant contient l'annonce, ils restent utilisables
+# après un redémarrage. Le bot Discord en cours est retrouvé via ``client.pc_bot``.
+
+UID_PATTERN = r"(?P<uid>[a-z]+:[\w-]+)"
+
+
+def _bot_of(interaction: discord.Interaction) -> DiscordBot:
+    return interaction.client.pc_bot  # type: ignore[attr-defined]
+
+
+def price_value(text: str) -> float:
+    """« 245 », « 245,50 € » -> 245.5 ; ValueError si illisible."""
+    cleaned = re.sub(r"[^\d,.]", "", text).replace(",", ".")
+    return float(cleaned)
+
+
+class PurchaseModal(discord.ui.Modal, title="Ajouter à mon stock"):
+    def __init__(self, uid: str, title: str, price: float):
+        super().__init__()
+        self.uid = uid
+        self.price = discord.ui.TextInput(label=f"Prix payé pour : {title[:30]}",
+                                          default=f"{price:.0f}", max_length=10)
+        self.add_item(self.price)
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            message = _bot_of(interaction)._stock.add_from_listing(
+                str(interaction.user.id), self.uid, price_value(self.price.value))
+        except ValueError:
+            message = "❌ Prix illisible : indique un nombre, ex. 245."
+        except InventoryError as exc:
+            message = f"❌ {exc}"
+        await interaction.response.send_message(message, ephemeral=True)
+
+
+class BuyButton(discord.ui.DynamicItem[discord.ui.Button],
+                template=r"pcbot:buy:" + UID_PATTERN):
+    def __init__(self, uid: str):
+        super().__init__(discord.ui.Button(label="Acheté", emoji="✅",
+                                           style=discord.ButtonStyle.success,
+                                           custom_id=f"pcbot:buy:{uid}"))
+        self.uid = uid
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button,
+                             match: re.Match[str]) -> BuyButton:
+        return cls(match["uid"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        known = _bot_of(interaction)._stock.listing_title_and_price(self.uid)
+        if known is None:
+            await interaction.response.send_message(
+                "❌ Annonce inconnue du bot : ajoute-la avec /stock ajouter.", ephemeral=True)
+            return
+        await interaction.response.send_modal(PurchaseModal(self.uid, *known))
+
+
+class SkipButton(discord.ui.DynamicItem[discord.ui.Button],
+                 template=r"pcbot:skip:" + UID_PATTERN):
+    def __init__(self, uid: str):
+        super().__init__(discord.ui.Button(label="Pas intéressé", emoji="❌",
+                                           style=discord.ButtonStyle.secondary,
+                                           custom_id=f"pcbot:skip:{uid}"))
+        self.uid = uid
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button,
+                             match: re.Match[str]) -> SkipButton:
+        return cls(match["uid"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        _bot_of(interaction)._stock.inventory.record_feedback(
+            self.uid, str(interaction.user.id), "skip")
+        await interaction.response.send_message("Noté, merci pour le retour.", ephemeral=True)
+
+
+def alert_view(uid: str) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    view.add_item(BuyButton(uid))
+    view.add_item(SkipButton(uid))
+    return view
 
 
 # Codes d'erreur Discord pour les messages privés.
