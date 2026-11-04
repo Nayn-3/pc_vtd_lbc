@@ -71,8 +71,12 @@ def keep_awake() -> bool:
         caffeinate = shutil.which("caffeinate")
         if not caffeinate:
             return False
-        subprocess.Popen([caffeinate, "-i", "-w", str(os.getpid())],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Après un redémarrage (même processus, relancé par execv), le caffeinate déjà
+        # attaché à ce pid suffit : on n'en empile pas un par nuit.
+        if os.environ.get("PC_BOT_CAFFEINATED") != str(os.getpid()):
+            subprocess.Popen([caffeinate, "-i", "-w", str(os.getpid())],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.environ["PC_BOT_CAFFEINATED"] = str(os.getpid())
         return True
     if sys.platform != "win32" or not os.environ.get("PC_BOT_KEEP_AWAKE"):
         return False
@@ -114,14 +118,20 @@ def cmd_backup(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
+    from .restart import RESTARTED_ENV, Restarter, RestartRequested, parse_time, restart_process
+
     if keep_awake():
         logging.info("Mise en veille désactivée tant que le bot tourne.")
+    restarted = bool(os.environ.pop(RESTARTED_ENV, None))
+    restarter = Restarter(parse_time(settings.general.get("restart_time")))
     bot = build_bot(settings)
+    bot.sleep = restarter.sleep
     discord_bot = None
     if settings.discord.get("token"):
         from .discord_bot import DiscordBot, describe_status
 
-        discord_bot = DiscordBot(settings, lambda watches: describe_status(bot, watches))
+        discord_bot = DiscordBot(settings, lambda watches: describe_status(bot, watches),
+                                 on_restart=restarter.request)
         # Quelques secondes pour se connecter, afin que le message de démarrage parte dans
         # #bot-status ; sinon la connexion se termine en arrière-plan.
         if not discord_bot.start(timeout=15):
@@ -134,22 +144,32 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     if not settings.webhooks:
         logging.warning("Aucun webhook Discord configuré : les affaires seront seulement "
                         "affichées dans la console.")
+    restart = False
     try:
         if args.command == "once":
             bot.run_cycle()
         else:
             names = ", ".join(s.name for s in bot.sources)
-            bot.notifier.status(f"✅ PC Bot démarré ({names}, {len(settings.searches)} "
-                                "recherches).")
+            state = "redémarré" if restarted else "démarré"
+            next_restart = (f" Prochain redémarrage : {restarter.deadline:%d/%m à %H:%M}."
+                            if restarter.deadline else "")
+            bot.notifier.status(f"✅ PC Bot {state} ({names}, {len(settings.searches)} "
+                                f"recherches).{next_restart}")
             bot.run_forever()
+    except RestartRequested as exc:
+        logging.info("%s", exc.reason)
+        bot.notifier.status(f"🔄 {exc.reason} : le bot redémarre, il revient dans quelques "
+                            "secondes.")
+        restart = True
     except KeyboardInterrupt:
         logging.info("Arrêt demandé, à bientôt !")
     finally:
         if discord_bot:
             discord_bot.stop()
         bot.storage.close()
-        logging.info("Bot arrêté.")
-    return 0
+        if not restart:
+            logging.info("Bot arrêté.")
+    return restart_process() if restart else 0
 
 
 def cmd_test_discord(settings: Settings, args: argparse.Namespace) -> int:

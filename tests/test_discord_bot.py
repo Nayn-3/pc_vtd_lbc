@@ -68,7 +68,7 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
             "statut", "salons liste", "salons creer", "salons test", "leaderboard",
             "ignorer", "stock liste", "stock ajouter", "stock vendu", "stock retirer",
-            "stock bilan", "pc configs", "pc rentabilite"} <= names
+            "stock bilan", "pc configs", "pc rentabilite", "redemarrer"} <= names
 
 
 def test_alert_buttons_survive_restarts():
@@ -204,3 +204,17 @@ def test_expired_interaction_detected():
     assert is_expired_interaction(wrapped)
     assert not is_expired_interaction(not_found(10008))
     assert not is_expired_interaction(ValueError())
+
+
+def test_restart_command_forwards_request(tmp_path, monkeypatch):
+    from pc_bot.config import load_settings
+    from pc_bot.discord_bot import DiscordBot
+
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "x")
+    settings = load_settings(None, env_file=None)
+    settings.general["database"] = str(tmp_path / "db.sqlite")
+    assert "indisponible" in DiscordBot(settings, lambda: "ok").request_restart("yann")
+    reasons = []
+    bot = DiscordBot(settings, lambda: "ok", on_restart=reasons.append)
+    assert "fin de la tournée" in bot.request_restart("yann")
+    assert reasons == ["Redémarrage demandé par yann"]

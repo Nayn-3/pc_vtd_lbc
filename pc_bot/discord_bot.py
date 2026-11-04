@@ -60,13 +60,15 @@ def to_discord_embed(evaluation: Evaluation) -> discord.Embed:
 
 
 class DiscordBot:
-    def __init__(self, settings: Settings, status: Callable[[list[Watch]], str]):
+    def __init__(self, settings: Settings, status: Callable[[list[Watch]], str],
+                 on_restart: Callable[[str], None] | None = None):
         config = settings.discord
         self.settings = settings
         self.token: str = config["token"]
         self.guild_id: int | None = config.get("guild_id")
         self.fallback_channel_id: int | None = config.get("watch_channel_id")
         self.status = status
+        self.on_restart = on_restart
         self.client = discord.Client(intents=discord.Intents.default())
         self.client.pc_bot = self  # type: ignore[attr-defined]  (boutons persistants)
         self.tree = app_commands.CommandTree(self.client)
@@ -335,10 +337,25 @@ class DiscordBot:
         async def prix(interaction: discord.Interaction, modele: str) -> None:
             await reply(interaction, lambda: self._service.price_info(modele))
 
+        @self.tree.command(name="redemarrer",
+                           description="Redémarrer le bot (à la fin de la tournée en cours)")
+        @app_commands.default_permissions(manage_guild=True)
+        async def redemarrer(interaction: discord.Interaction) -> None:
+            await interaction.response.send_message(self.request_restart(str(interaction.user)),
+                                                    ephemeral=True)
+
         @self.tree.command(name="statut", description="État du bot de recherche")
         async def statut(interaction: discord.Interaction) -> None:
             # Souhaits lus avec la connexion SQLite de ce thread (pas celle de la recherche).
             await reply(interaction, lambda: self.status(self._service.store.all()))
+
+    def request_restart(self, user: str) -> str:
+        if self.on_restart is None:
+            return "❌ Redémarrage indisponible : le bot ne tourne pas en surveillance continue."
+        log.info("Redémarrage demandé sur Discord par %s", user)
+        self.on_restart(f"Redémarrage demandé par {user}")
+        return ("🔄 Redémarrage demandé : il aura lieu dès la fin de la tournée en cours "
+                "(message dans #bot-status).")
 
     def describe_channels(self) -> str:
         channels = self.text_channels()
