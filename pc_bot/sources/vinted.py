@@ -20,6 +20,11 @@ from .embedded import collect, flight_text, json_objects_at, json_values_at
 log = logging.getLogger(__name__)
 
 SESSION_MAX_AGE = 45 * 60
+# Une recherche sans aucun résultat peut venir d'une session « grillée » : Vinted renvoie
+# alors une vraie page catalogue, mais vide (5 h 20 sans annonce le 03/11/2026, réglé par un
+# simple redémarrage). On repart de cookies neufs, au plus une fois par intervalle pour ne
+# pas recréer une session à chaque recherche réellement vide.
+EMPTY_RESET_INTERVAL = 15 * 60
 # État d'un article dans les données de sa page (relevé sur une vraie annonce vendue le
 # 02/11/2026) : vendu => "can_buy":false et "instant_buy":false ; masqué => "is_hidden":true.
 SELLER_REVIEWS = re.compile(r'"feedback_count"\s*:\s*(\d+)')
@@ -36,6 +41,7 @@ class VintedSource(Source):
         super().__init__(client, config)
         self.base_url = f"https://{config.get('domain', 'www.vinted.fr')}"
         self._session_started: float | None = None
+        self._last_empty_reset: float | None = None
 
     def _ensure_session(self, force: bool = False) -> None:
         """Visite la page d'accueil pour obtenir les cookies, comme un navigateur."""
@@ -90,6 +96,15 @@ class VintedSource(Source):
             if not has_catalog_data(page.text):
                 raise BlockedError("vinted renvoie des pages sans annonces (session refusée)")
         items = extract_catalog_items(page.text)
+        now = time.monotonic()
+        if not items and (self._last_empty_reset is None
+                          or now - self._last_empty_reset > EMPTY_RESET_INTERVAL):
+            log.info("vinted : aucune annonce pour « %s », nouvelle session et nouvel essai",
+                     search.query)
+            self._last_empty_reset = now
+            self._ensure_session(force=True)
+            page = self.client.get(url, headers=headers)
+            items = extract_catalog_items(page.text) if has_catalog_data(page.text) else []
         if not items:
             log.info("vinted : aucune annonce pour « %s »", search.query)
         return items

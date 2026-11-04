@@ -33,6 +33,7 @@ ACCESSORY = re.compile(
     r"|pate thermique|thermal pad|sticker|coque|housse|dissipateur seul|ventilateur de rechange"
     r"|fan de rechange|adaptateur|adaptador|adattatore|boitier externe|boitier ssd|ssd case"
     r"|enclosure|carcasa|caja vacia|scatola vuota|scatole|dock|ventirad pour"
+    r"|ventirad (?:\+ |et )?(?:sa |la )?boite"
     r"|cables? d alimentation|cordon|chargeur|light enhancement kit)\b"
 )
 CASE = re.compile(r"\b(boitier|boiter)\b")

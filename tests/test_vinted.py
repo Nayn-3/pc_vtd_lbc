@@ -152,8 +152,19 @@ def test_persistent_empty_pages_are_treated_as_a_block():
 def test_genuine_empty_search_is_not_a_block():
     empty = '<script>self.__next_f.push([1,"0:[]"])</script>'
     client = FakeClient({"/catalog?": FakeResponse(text=empty)})
-    assert VintedSource(client, {}).search(Search("rtx 9090")) == []
-    assert client.resets == 0
+    source = VintedSource(client, {})
+    assert source.search(Search("rtx 9090")) == []
+    assert client.resets == 1  # une nouvelle session par précaution...
+    assert source.search(Search("rtx 9091")) == []
+    assert client.resets == 1  # ...mais pas à chaque recherche vide
+
+
+def test_empty_catalog_from_worn_session_is_retried_with_new_session():
+    """Panne du 03/11/2026 : pages catalogue valides mais vides jusqu'à des cookies neufs."""
+    empty = '<script>self.__next_f.push([1,"0:[]"])</script>'
+    client = FakeClient({"/catalog?": [FakeResponse(text=empty), FakeResponse(text=PAGE)]})
+    assert len(VintedSource(client, {}).search(Search("ddr4"))) == 2
+    assert client.resets == 1
 
 
 def test_enrich_reads_reputation_and_detects_sold_items():
