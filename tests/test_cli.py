@@ -87,8 +87,12 @@ def test_keep_awake_macos_runs_caffeinate_tied_to_bot(monkeypatch):
     monkeypatch.setattr("sys.platform", "darwin")
     monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/caffeinate")
     monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.delenv("PC_BOT_CAFFEINATED", raising=False)
     assert cli.keep_awake() is True
     assert calls == [["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())]]
+    # Après un redémarrage (même pid), pas de second caffeinate.
+    assert cli.keep_awake() is True
+    assert len(calls) == 1
 
 
 def test_keep_awake_macos_without_caffeinate(monkeypatch):

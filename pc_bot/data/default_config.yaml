@@ -8,6 +8,10 @@ general:
   jitter_seconds: 120
   # Le bot dort pendant ces heures (heure locale), comme un humain. null pour désactiver.
   quiet_hours: [2, 7]
+  # Redémarrage automatique chaque nuit à cette heure (HH:MM, heure locale), avec un message
+  # dans #bot-status : sessions Vinted/Leboncoin neuves et code à jour. null pour désactiver.
+  # Commande Discord /redemarrer pour le faire à la main.
+  restart_time: "04:00"
   # Ignore les annonces publiées il y a plus de X heures (évite le flood au démarrage).
   max_listing_age_hours: 12
   database: data/pc_bot.sqlite

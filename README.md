@@ -301,6 +301,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/prix modele:rtx 3070` | prix de référence et prix observés |
 | `/leaderboard` | modèles les plus vus avec médiane, minimum et ventes (catégorie et nombre de lignes en option) |
 | `/statut` | dernière tournée, sources en pause, nombre de souhaits |
+| `/redemarrer` | redémarre le bot à la fin de la tournée en cours, avec un message dans #bot-status (réservé aux membres qui peuvent gérer le serveur) |
 | bouton **✅ Acheté** sous une alerte | ouvre une fenêtre pour saisir le prix payé et ajoute l'article à ton stock |
 | bouton **❌ Pas intéressé** | enregistre ton retour (sert à affiner les alertes) |
 | `/stock liste` | ton stock, le prix payé, depuis combien de jours et la valeur actuelle du marché |
@@ -343,6 +344,7 @@ pricing:
 
 general:
   quiet_hours: [1, 8]           # le bot dort de 1 h à 8 h
+  restart_time: "05:30"         # redémarrage nocturne (null pour le désactiver)
 
 searches:                       # remplace entièrement la liste des recherches
   - {query: "rtx", max_price: 500}
@@ -424,6 +426,7 @@ Réglages principaux :
 | --- | --- | --- |
 | `general.interval_seconds` / `jitter_seconds` | pause entre deux tournées (± aléatoire) | 300 ± 120 s |
 | `general.quiet_hours` | heures où le bot ne cherche pas | 2 h à 7 h |
+| `general.restart_time` | redémarrage automatique chaque nuit (`"HH:MM"`, `null` pour désactiver), annoncé dans #bot-status | `"04:00"` |
 | `general.max_listing_age_hours` | ignore les annonces plus anciennes | 12 h |
 | `general.include_full_pcs` | notifier aussi les PC complets | `false` |
 | `pricing.deal_threshold` | remise minimale pour une affaire | 20 % |
