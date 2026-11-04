@@ -48,6 +48,27 @@ def test_box_only_gpu_is_flagged_not_rejected(analyzer):
     assert not any("BOÎTE SEULE" in w for w in ev.warnings)
 
 
+def test_box_only_rejected_when_title_starts_with_box_or_price_is_tiny(analyzer):
+    # Annonces réelles du 02/11/2026 (« caja » = boîte en espagnol).
+    for uid, title in (("b1", "Caja placa B550 aorus"), ("b2", "Caja Amd Ryzen 5 5600 procesador")):
+        ev = analyzer.evaluate(listing(title, 15, uid=uid))
+        assert not ev.is_deal and "boîte seule" in ev.rejection
+    ev = analyzer.evaluate(listing("RTX 3070 avec sa boite", 60, uid="b3"))
+    assert not ev.is_deal and "boîte seule" in ev.rejection
+    # Boîte en tête mais prix crédible : une vraie pièce, envoyée normalement.
+    assert analyzer.evaluate(listing("Boite d'origine + RTX 3070", 190, uid="b4")).is_deal
+
+
+def test_box_warning_applies_to_every_component(analyzer):
+    ev = analyzer.evaluate(listing("Ryzen 5 5600 avec boite", 30, uid="w1"))
+    assert ev.is_deal and ev.warnings[0].startswith("⚠️ POSSIBLEMENT LA BOÎTE SEULE")
+
+
+def test_cooler_and_box_without_cpu_is_an_accessory(analyzer):
+    # Annonce réelle du 01/11/2026 : ventirad et boîte d'un Ryzen, sans le processeur.
+    assert not analyzer.evaluate(listing("Ventirad + boite ryzen 5500", 50)).is_deal
+
+
 def test_scam_price_is_rejected(analyzer):
     assert "anormalement bas" in analyzer.evaluate(listing("RTX 4080", 60)).rejection
 

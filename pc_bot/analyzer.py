@@ -16,10 +16,13 @@ MIN_PRICE = 5
 # Annonces de plusieurs pièces, valorisées comme la somme des pièces vendues séparément.
 MULTI_PART = {Category.KIT, Category.PC}
 # Mots désignant une boîte ; associés à un prix très bas, l'annonce ne vend peut-être que
-# l'emballage. Simple avertissement : une vraie carte vendue avec sa boîte reste possible.
+# l'emballage. Sous BOX_ONLY_RATIO : avertissement (une vraie pièce vendue avec sa boîte
+# reste possible). Rejet si le titre commence par la boîte (« Caja placa A520M », vue le
+# 02/11/2026 à 15 €) ou si le prix tombe sous BOX_REJECT_RATIO.
 BOX_WORDS = re.compile(r"\b(boite|boitier d origine|box|scatola|caja|karton|verpackung"
                        r"|ovp|emballage|carton)\b")
 BOX_ONLY_RATIO = 0.5
+BOX_REJECT_RATIO = 0.3
 # Annonces dont la description indique un échange plutôt qu'une vente.
 EXCHANGE_ONLY = re.compile(
     r"\b(?:echange uniquement|uniquement (?:en |a l )?echange|pas de vente|troc uniquement"
@@ -33,6 +36,14 @@ def euros(value: float) -> str:
 
 def percent(value: float) -> str:
     return f"{value * 100:.0f} %"
+
+
+def box_only(title: str, price: float, reference: float) -> bool:
+    """Annonce qui ne vend très probablement que la boîte (titre déjà normalisé)."""
+    match = BOX_WORDS.search(title)
+    if not match or price >= reference * BOX_ONLY_RATIO:
+        return False
+    return match.start() == 0 or price < reference * BOX_REJECT_RATIO
 
 
 class Analyzer:
@@ -79,6 +90,11 @@ class Analyzer:
 
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
+            return evaluation
+        if category not in MULTI_PART and box_only(normalize(listing.title), listing.price,
+                                                   reference.value):
+            evaluation.rejection = ("probablement la boîte seule (prix très bas, « boîte » "
+                                    "dans le titre)")
             return evaluation
         # Compte sans aucun avis qui vend nettement sous le marché : signature des arnaques
         # (comptes créés pour l'occasion). Ne s'applique qu'une fois la réputation connue.
@@ -229,7 +245,7 @@ class Analyzer:
         if reference.samples < self.prices.min_samples:
             warnings.append(f"Référence estimée : seulement {reference.samples} annonce(s) "
                             "comparable(s) observée(s) pour l'instant.")
-        if (evaluation.classification.category is Category.GPU
+        if (evaluation.classification.category not in MULTI_PART
                 and listing.price < reference.value * BOX_ONLY_RATIO
                 and BOX_WORDS.search(normalize(listing.title))):
             warnings.insert(0, "⚠️ POSSIBLEMENT LA BOÎTE SEULE : prix très bas et « boîte » dans "
