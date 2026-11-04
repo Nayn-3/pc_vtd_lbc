@@ -47,7 +47,7 @@ def test_market_history_overrides_the_catalog(planner, storage):
 
 def test_invalid_parts_and_config(planner):
     with pytest.raises(BuildError):
-        planner.component("boitier rgb")
+        planner.component("ventilateur rgb")
     assert "non reconnue" in planner.overview([Build("X", ("truc",))])
     assert "Aucune configuration" in planner.overview([])
     assert parse_parts("rtx 3070 ; b550, ") == ("rtx 3070", "b550")

@@ -206,7 +206,7 @@ Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
 1. Dans Discord, clique sur **+** (à gauche) → **Créer le mien** → **Pour moi et mes
    amis** → nomme le serveur (par exemple « PC Bot »).
 2. Crée un **salon textuel** par catégorie, par exemple : `#gpu`, `#cpu`, `#carte-mere`,
-   `#ram`, `#ssd`, `#alim`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
+   `#ram`, `#ssd`, `#alim`, `#watercooling`, `#boitier`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
 3. Pour chaque salon : ⚙️ **Modifier le salon → Intégrations → Webhooks → Nouveau
    webhook → Copier l'URL du webhook**.
 4. Copie `.env.example` en `.env` (sur macOS : `cp .env.example .env`) :
@@ -266,7 +266,7 @@ privé**, crée en plus un bot Discord (gratuit, environ 5 minutes) :
 
 **Alertes publiées par le bot.** Une fois connecté, c'est le bot lui-même qui publie les
 alertes dans les salons, retrouvés par leur nom : `#gpu`, `#cpu`, `#carte-mere`, `#ram`,
-`#ssd`, `#alim`, `#kits`, et `#bot-status` pour les messages d'état. Les webhooks
+`#ssd`, `#alim`, `#watercooling`, `#boitier`, `#kits`, et `#bot-status` pour les messages d'état. Les webhooks
 deviennent facultatifs : ils ne servent plus qu'en secours, si le bot est déconnecté.
 
 Pour ajouter des salons, modifie la section `discord` de `config/config.yaml` :

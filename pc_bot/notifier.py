@@ -21,6 +21,8 @@ EMOJIS = {
     Category.RAM: "💾",
     Category.SSD: "💽",
     Category.PSU: "🔌",
+    Category.COOLING: "💧",
+    Category.CASE: "🗄️",
     Category.KIT: "📦",
     Category.PC: "🖥️",
     Category.SBC: "🍓",
