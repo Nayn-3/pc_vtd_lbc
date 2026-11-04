@@ -66,14 +66,20 @@ def load_default_config() -> dict[str, Any]:
     return yaml.safe_load(text)
 
 
+# Noms de variables acceptés en plus de DISCORD_WEBHOOK_<CATÉGORIE> (le premier rempli gagne).
+WEBHOOK_ALIASES = {"cooling": ("AIO", "WATERCOOLING")}
+
+
 def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> dict[str, str]:
     environ = os.environ if environ is None else environ
     names = [c.value for c in Category] + ["watch", "default"]
     webhooks = {}
     for name in names:
-        url = (environ.get(f"DISCORD_WEBHOOK_{name.upper()}") or "").strip()
-        if url:
-            webhooks[name] = url
+        for suffix in (name.upper(), *WEBHOOK_ALIASES.get(name, ())):
+            url = (environ.get(f"DISCORD_WEBHOOK_{suffix}") or "").strip()
+            if url:
+                webhooks[name] = url
+                break
     return webhooks
 
 

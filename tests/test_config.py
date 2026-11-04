@@ -30,6 +30,14 @@ def test_webhooks_fallback_to_default():
     assert hooks == {"gpu": "https://g", "default": "https://d"}
 
 
+def test_case_and_aio_webhooks():
+    hooks = read_webhooks({"DISCORD_WEBHOOK_CASE": "https://c", "DISCORD_WEBHOOK_AIO": "https://a"})
+    assert hooks == {"case": "https://c", "cooling": "https://a"}
+    # Le nom de la catégorie reste accepté, et prime sur l'alias.
+    hooks = read_webhooks({"DISCORD_WEBHOOK_COOLING": "https://x", "DISCORD_WEBHOOK_AIO": "https://a"})
+    assert hooks == {"cooling": "https://x"}
+
+
 def test_watchlist_is_parsed(tmp_path, monkeypatch):
     monkeypatch.delenv("PC_BOT_PROXY", raising=False)
     cfg = tmp_path / "config.yaml"
