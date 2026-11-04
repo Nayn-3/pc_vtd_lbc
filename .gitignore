@@ -8,6 +8,7 @@ venv/
 .coverage
 dist/
 build/
+.DS_Store
 
 # Secrets et données locales
 .env
