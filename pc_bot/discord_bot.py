@@ -215,6 +215,18 @@ class DiscordBot:
     # -- Événements et commandes ----------------------------------------------------------
 
     def _register_events(self) -> None:
+        @self.tree.error
+        async def on_app_command_error(interaction: discord.Interaction,
+                                       error: app_commands.AppCommandError) -> None:
+            name = interaction.command.qualified_name if interaction.command else "?"
+            if is_expired_interaction(error):
+                # Discord laisse 3 s pour répondre ; au-delà (bot ralenti, réseau qui
+                # revient après une veille), la commande est perdue : rien à faire de plus.
+                log.warning("Commande /%s arrivée trop tard (délai Discord de 3 s dépassé) : "
+                            "il suffit de la relancer.", name)
+                return
+            log.error("Erreur dans la commande /%s", name, exc_info=error)
+
         @self.client.event
         async def setup_hook() -> None:
             # Boutons des alertes : toujours actifs, même après un redémarrage du bot.
@@ -508,11 +520,31 @@ def price_value(text: str) -> float:
     return float(cleaned)
 
 
+EXPIRED_INTERACTION = 10062  # « Unknown interaction » : délai de réponse de 3 s dépassé
+
+
+def is_expired_interaction(error: BaseException) -> bool:
+    original = getattr(error, "original", error)
+    return isinstance(original, discord.NotFound) and original.code == EXPIRED_INTERACTION
+
+
+MODAL_LABEL_MAX = 45  # limite Discord du libellé d'un champ de formulaire
+
+
+def modal_label(prefix: str, title: str) -> str:
+    """Libellé de formulaire coupé (avec « … ») pour tenir dans la limite Discord."""
+    title = " ".join(title.split()) or "l'annonce"
+    room = MODAL_LABEL_MAX - len(prefix)
+    if len(title) > room:
+        title = title[:room - 1].rstrip() + "…"
+    return prefix + title
+
+
 class PurchaseModal(discord.ui.Modal, title="Ajouter à mon stock"):
     def __init__(self, uid: str, title: str, price: float):
         super().__init__()
         self.uid = uid
-        self.price = discord.ui.TextInput(label=f"Prix payé pour : {title[:30]}",
+        self.price = discord.ui.TextInput(label=modal_label("Prix payé pour : ", title),
                                           default=f"{price:.0f}", max_length=10)
         self.add_item(self.price)
 

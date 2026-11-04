@@ -177,3 +177,30 @@ def test_default_channels_match_the_server_layout():
     assert {channels[k] for k in ("gpu", "cpu", "motherboard", "ram", "ssd", "psu", "kit",
                                   "default")} == {"gpu", "cpu", "carte-mere", "ram", "ssd",
                                                   "alim", "kits", "bot-status"}
+
+
+def test_modal_label_fits_discord_limit():
+    from pc_bot.discord_bot import MODAL_LABEL_MAX, modal_label
+
+    long = modal_label("Prix payé pour : ", "Kingston Fury Beast RGB 32GB 2x16GB DDR4 3600MHz CL18")
+    assert len(long) == MODAL_LABEL_MAX and long.endswith("…")
+    assert modal_label("Prix payé pour : ", "RTX 3070") == "Prix payé pour : RTX 3070"
+    assert modal_label("Prix payé pour : ", "   ") == "Prix payé pour : l'annonce"
+
+
+def test_expired_interaction_detected():
+    from types import SimpleNamespace
+
+    import discord
+    from discord import app_commands
+
+    from pc_bot.discord_bot import is_expired_interaction
+
+    def not_found(code):
+        response = SimpleNamespace(status=404, reason="Not Found")
+        return discord.NotFound(response, {"code": code, "message": "Unknown interaction"})
+
+    wrapped = app_commands.CommandInvokeError(SimpleNamespace(name="creer"), not_found(10062))
+    assert is_expired_interaction(wrapped)
+    assert not is_expired_interaction(not_found(10008))
+    assert not is_expired_interaction(ValueError())

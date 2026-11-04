@@ -23,6 +23,8 @@ general:
   # et résumé quotidien à l'heure indiquée (null pour le désactiver).
   health:
     alert_after_minutes: 30
+    # Rappel tant que la source reste muette (0 pour une seule alerte par panne).
+    repeat_alert_minutes: 120
     daily_report_hour: 21
   # PC complets : valorisés comme la somme de leurs pièces (salon #pc-complets).
   # false pour les ignorer.

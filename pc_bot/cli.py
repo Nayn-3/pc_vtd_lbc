@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import shutil
 import statistics
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
@@ -59,7 +61,19 @@ def _offline_analyzer(settings: Settings) -> Analyzer:
 
 
 def keep_awake() -> bool:
-    """Windows : empêche la mise en veille tant que le bot tourne (équivalent de caffeinate)."""
+    """Empêche la mise en veille tant que le bot tourne.
+
+    macOS : ``caffeinate -i -w <pid>`` s'arrête tout seul avec le bot, même lancé sans
+    ``lancer.sh`` (le capot fermé sur batterie endort quand même le Mac).
+    Windows : SetThreadExecutionState, activé par ``lancer.bat`` (PC_BOT_KEEP_AWAKE).
+    """
+    if sys.platform == "darwin":
+        caffeinate = shutil.which("caffeinate")
+        if not caffeinate:
+            return False
+        subprocess.Popen([caffeinate, "-i", "-w", str(os.getpid())],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
     if sys.platform != "win32" or not os.environ.get("PC_BOT_KEEP_AWAKE"):
         return False
     import ctypes
@@ -101,7 +115,7 @@ def cmd_backup(settings: Settings, args: argparse.Namespace) -> int:
 
 def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     if keep_awake():
-        logging.info("Mise en veille de Windows désactivée tant que le bot tourne.")
+        logging.info("Mise en veille désactivée tant que le bot tourne.")
     bot = build_bot(settings)
     discord_bot = None
     if settings.discord.get("token"):

@@ -32,6 +32,12 @@ if [ -x .venv/bin/python ] && ! .venv/bin/python -c 'import sys' >/dev/null 2>&1
     jaune "Environnement .venv invalide : il va être recréé."
     rm -rf .venv
 fi
+# Dossier déplacé ou copié : python marche encore, mais pip et les autres scripts pointent
+# vers l'ancien emplacement.
+if [ -f .venv/bin/pip ] && [ "$(head -n 1 .venv/bin/pip)" != "#!$PWD/.venv/bin/python" ]; then
+    jaune "Environnement .venv créé dans un autre dossier : il va être recréé."
+    rm -rf .venv
+fi
 if [ ! -x .venv/bin/python ]; then
     echo "Création de l'environnement Python (.venv)..."
     "$PYTHON" -m venv .venv

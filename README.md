@@ -194,14 +194,10 @@ Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
    (`open -e` ouvre le fichier dans TextEdit.) Une fois l'environnement activé,
    `python -m pc_bot ...` fonctionne comme sous Windows.
 
-5. **Empêcher le Mac de se mettre en veille** pendant que le bot tourne. Sinon, il
-   s'arrête dès que l'écran se verrouille :
-
-   ```bash
-   caffeinate -i python -m pc_bot
-   ```
-
-   Le capot doit rester ouvert, ou le Mac branché sur secteur avec un écran externe.
+5. **Mise en veille** : le bot empêche lui-même le Mac de s'endormir tant qu'il tourne
+   (il lance `caffeinate`, aussi avec `python -m pc_bot`). Le capot doit quand même rester
+   ouvert, ou le Mac branché sur secteur avec un écran externe : capot fermé, macOS
+   s'endort quoi qu'il arrive.
 
 ---
 
@@ -592,7 +588,8 @@ l'historique lisible. La CI GitHub Actions lance `ruff` et `pytest` (Linux, macO
 | Problème | Solution |
 | --- | --- |
 | `python` n'est pas reconnu | Windows : réinstalle Python en cochant « Add to PATH ». macOS : utilise `python3` pour créer l'environnement, puis active-le |
-| Le bot s'arrête sur Mac | le Mac s'est mis en veille : lance-le avec `caffeinate -i python -m pc_bot` |
+| Le bot s'arrête sur Mac | le Mac s'est mis en veille (capot fermé ?) : garde-le ouvert et branché |
+| `bad interpreter` / `pip` introuvable | le dossier a été déplacé : relance `./installer.sh`, il recrée `.venv` |
 | Aucune notification | lance `python -m pc_bot test-discord`, puis `python -m pc_bot -v once` pour voir les rejets |
 | « bloqué (HTTP 403) » dans les logs | normal de temps en temps : le bot fait une pause. Si c'est permanent, augmente les délais ou utilise un proxy |
 | Une source ne renvoie plus rien | lance `python -m pc_bot diagnose` : il teste l'accès et la lecture des annonces avec plusieurs empreintes de navigateur |
