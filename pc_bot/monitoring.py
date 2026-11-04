@@ -17,18 +17,27 @@ def _thousands(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
 
+def _duration(minutes: float) -> str:
+    """95 -> « 1 h 35 », 40 -> « 40 min »."""
+    hours, rest = divmod(round(minutes), 60)
+    return f"{hours} h {rest:02d}" if hours else f"{rest} min"
+
+
 class Monitor:
     """Prévient si une source ne renvoie plus rien et publie un bilan chaque jour."""
 
     def __init__(self, config: dict[str, Any], status: Callable[[str], bool], storage: Any,
                  now: Callable[[], datetime] = datetime.now):
         self.alert_after = timedelta(minutes=config.get("alert_after_minutes", 30))
+        # Rappel tant que la panne dure (0 ou null : une seule alerte par incident).
+        self.repeat_after = timedelta(minutes=config.get("repeat_alert_minutes", 120) or 0)
         self.report_hour: int | None = config.get("daily_report_hour")
         self.status = status
         self.storage = storage
         self.now = now
         self.last_ok: dict[str, datetime] = {}
-        self.alerted: set[str] = set()
+        # Source -> heure de la dernière alerte envoyée pour l'incident en cours.
+        self.alerted: dict[str, datetime] = {}
 
     # -- Santé des sources --------------------------------------------------------------
 
@@ -39,24 +48,35 @@ class Monitor:
             self.last_ok[name] = now
 
     def source_ok(self, name: str) -> None:
-        self.last_ok[name] = self.now()
-        if name in self.alerted:
-            self.alerted.discard(name)
-            self.status(f"✅ {name} renvoie de nouveau des annonces.")
+        now = self.now()
+        last = self.last_ok.get(name, now)
+        self.last_ok[name] = now
+        if self.alerted.pop(name, None) is not None:
+            minutes = (now - last).total_seconds() / 60
+            log.info("%s renvoie de nouveau des annonces après %.0f min", name, minutes)
+            self.status(f"✅ {name} renvoie de nouveau des annonces (panne de "
+                        f"{_duration(minutes)}).")
 
     def check_health(self, sources: list[str]) -> list[str]:
-        """Sources silencieuses depuis trop longtemps (une alerte par incident)."""
+        """Sources silencieuses depuis trop longtemps : une alerte, puis un rappel régulier."""
         now = self.now()
         silent = []
         for name in sources:
             last = self.last_ok.setdefault(name, now)
-            if now - last >= self.alert_after and name not in self.alerted:
-                self.alerted.add(name)
-                silent.append(name)
-                minutes = (now - last).total_seconds() / 60
-                log.warning("%s ne renvoie plus d'annonces depuis %.0f min", name, minutes)
-                self.status(
-                    f"⚠️ **{name}** ne renvoie plus aucune annonce depuis {minutes:.0f} min "
+            if now - last < self.alert_after:
+                continue
+            previous = self.alerted.get(name)
+            if previous is not None and (not self.repeat_after
+                                         or now - previous < self.repeat_after):
+                continue
+            self.alerted[name] = now
+            silent.append(name)
+            minutes = (now - last).total_seconds() / 60
+            prefix = "toujours " if previous is not None else ""
+            log.warning("%s ne renvoie %splus d'annonces depuis %.0f min", name, prefix, minutes)
+            self.status(
+                f"⚠️ **{name}** ne renvoie {prefix}plus aucune annonce depuis "
+                f"{_duration(minutes)} "
                     "(blocage durable ou format du site modifié). Lance "
                     "`./lancer.sh diagnose -b chrome` dans le dossier du bot."
                 )

@@ -33,6 +33,32 @@ def test_silent_source_alerts_once_then_recovers(storage):
     assert messages[-1].startswith("✅ leboncoin")
 
 
+def test_long_outage_repeats_alert_and_reports_duration(storage):
+    monitor, clock, messages = make(storage)
+    monitor.reset(["vinted"])
+    clock.now += timedelta(minutes=35)
+    assert monitor.check_health(["vinted"]) == ["vinted"]
+    clock.now += timedelta(minutes=119)
+    assert monitor.check_health(["vinted"]) == []
+    clock.now += timedelta(minutes=1)
+    assert monitor.check_health(["vinted"]) == ["vinted"]  # rappel après 2 h
+    assert "toujours" in messages[-1] and "2 h 35" in messages[-1]
+    clock.now += timedelta(minutes=10)
+    monitor.source_ok("vinted")
+    assert messages[-1].startswith("✅ vinted") and "2 h 45" in messages[-1]
+
+
+def test_repeat_disabled(storage):
+    clock, messages = Clock(), []
+    monitor = Monitor({"alert_after_minutes": 30, "repeat_alert_minutes": 0},
+                      lambda text: messages.append(text) or True, storage, clock)
+    monitor.reset(["vinted"])
+    clock.now += timedelta(minutes=35)
+    assert monitor.check_health(["vinted"]) == ["vinted"]
+    clock.now += timedelta(hours=10)
+    assert monitor.check_health(["vinted"]) == []
+
+
 def test_reset_after_quiet_hours_avoids_false_alert(storage):
     monitor, clock, messages = make(storage)
     monitor.reset(["vinted"])

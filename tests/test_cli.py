@@ -70,9 +70,30 @@ def test_backup_contains_env_config_and_database(config, tmp_path, monkeypatch):
     storage.close()
 
 
-def test_keep_awake_is_windows_only(monkeypatch):
+def test_keep_awake_not_on_linux(monkeypatch):
     from pc_bot.cli import keep_awake
 
     monkeypatch.setenv("PC_BOT_KEEP_AWAKE", "1")
     monkeypatch.setattr("sys.platform", "linux")
     assert keep_awake() is False
+
+
+def test_keep_awake_macos_runs_caffeinate_tied_to_bot(monkeypatch):
+    import os
+
+    from pc_bot import cli
+
+    calls = []
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/caffeinate")
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    assert cli.keep_awake() is True
+    assert calls == [["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())]]
+
+
+def test_keep_awake_macos_without_caffeinate(monkeypatch):
+    from pc_bot import cli
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    assert cli.keep_awake() is False
