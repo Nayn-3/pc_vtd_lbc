@@ -145,6 +145,8 @@ sources:
       - {query: "alimentation", max_price: 150}
       - {query: "ssd nvme", max_price: 200}
       - {query: "pc gamer", max_price: 1500}
+      - {query: "pc gaming", max_price: 1500}
+      - {query: "kit ryzen", max_price: 900}
 
 # Liste de souhaits (achats pour toi) : toute annonce fonctionnelle du modèle sous le
 # prix maximum est signalée, même si ce n'est pas une affaire pour la revente. Chaque
@@ -194,9 +196,11 @@ discord:
   #  - {category: kit, platform: AM4, channel: kits-am4}
 
 # Recherches lancées à chaque tournée. Le titre de chaque annonce est ensuite analysé
-# pour reconnaître le composant : une recherche large suffit. Les kits sont trouvés par
-# les recherches "ryzen" et "carte mère" (les recherches "kit am4/am5", "intel core i9"
-# et "intel arc" ne trouvaient aucune nouvelle annonce : retirées le 30/10/2026).
+# pour reconnaître le composant : une recherche large suffit. "intel core i9" et "intel arc"
+# ne trouvaient aucune nouvelle annonce (retirées le 30/10/2026). Kits et PC complets étaient
+# trop rares (~150 kits et ~95 PC reconnus contre ~1 700 RAM du 31/10 au 04/11/2026) :
+# recherches dédiées remises le 04/11/2026 ("pc gaming" sur Vinted ramène surtout des
+# casques et manettes : seulement sur Leboncoin, qui cherche dans le titre).
 searches:
   - {query: "rtx", max_price: 700}
   - {query: "radeon rx", max_price: 700}
@@ -209,3 +213,6 @@ searches:
   - {query: "ssd nvme", max_price: 200}
   - {query: "alimentation pc", max_price: 150}
   - {query: "pc gamer", max_price: 1500}
+  - {query: "tour gamer", max_price: 1500}
+  - {query: "kit am4", max_price: 900}
+  - {query: "kit am5", max_price: 900}

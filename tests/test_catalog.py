@@ -175,6 +175,52 @@ def test_full_pc_without_gpu_or_cpu_is_rejected(catalog):
     assert catalog.classify("PC Gamer RTX 3060 Ryzen 5 5600").rejection == "PC complet"
 
 
+@pytest.mark.parametrize("title, cpu_key", [
+    # Annonces réelles du 02-04/11/2026, écartées jusque-là faute de modèle exact.
+    ("PC GAMER – Intel Core i5 / GTX 1660 6 Go / 12 Go RAM / 512 Go SSD", "estimation:cpu-i5"),
+    ("PC Gamer - Ryzen 5 - RTX 3070Ti - 32Go RAM", "estimation:cpu-ryzen-5"),
+    ("PC Gamer AMD + Radeon RX 5700 Excellent état", "estimation:cpu-ryzen"),
+])
+def test_full_pc_with_vague_cpu_is_valued_conservatively(catalog, title, cpu_key):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is Category.PC
+    cpu = next(c for c in result.components if c.category is Category.CPU)
+    assert cpu.key == cpu_key and "modèle non précisé" in cpu.label
+    family = cpu_key.removeprefix("estimation:cpu-").replace("-", " ")
+    assert cpu.ref_price == min(p for k, p in catalog.cpus.items() if k.startswith(family))
+    assert "demande le modèle" in cpu.notes[0]
+
+
+@pytest.mark.parametrize("title", [
+    "PC Gaming i7-6700K | GTX 1080 Ti | 16GB RAM",  # modèle cité mais absent du catalogue
+    "Gaming-PC mit RTX 2060 Super | Ryzen 5 1600X | 16 GB RAM",
+    "PC Gamer RTX 3060",  # aucun processeur cité
+])
+def test_full_pc_with_unknown_cpu_model_stays_rejected(catalog, title):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is None and "processeur" in result.rejection
+
+
+@pytest.mark.parametrize("title", [
+    "HP Omen 16 RTX 3070", "Asus tuf gaming a15 - rtx 4060", "Lenovo LOQ RTX 4060 Ryzen 7",
+    "Acer Nitro 5 RTX 3060 - i5-11400H - 16 Go RAM", "Asus ROG Zephyrus G14 - Ryzen 9 / RTX 2060",
+    "PC Gamer MSI RTX 4060 – Ryzen 5 7535H– 16 Go RAM – SSD 2To – 144Hz",
+])
+def test_gaming_laptops_are_not_parts_or_desktops(catalog, title):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is None and "portable" in result.rejection
+
+
+@pytest.mark.parametrize("title, category", [
+    ("pc de jeu hp victus 15L- i7-12700/RX 6600XT/16GO DDR4/SSD 1 to", Category.PC),
+    ("Lenovo Legion T5 RTX 3070 Ryzen 7 5800X", Category.PC),
+    ("AMD Ryzen 5 5600 Sockel AM4 inkl. Wraith Stealth Kühler", Category.CPU),
+    ("Kit ram DDR5 32 GB (2x16 GB) 6400 MHz CL32 Stealth Matte Black", Category.RAM),
+])
+def test_desktop_towers_and_parts_are_not_laptops(catalog, title, category):
+    assert catalog.classify(title, include_full_pcs=True).category is category
+
+
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199
