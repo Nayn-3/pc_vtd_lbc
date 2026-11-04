@@ -221,6 +221,58 @@ def test_desktop_towers_and_parts_are_not_laptops(catalog, title, category):
     assert catalog.classify(title, include_full_pcs=True).category is category
 
 
+@pytest.mark.parametrize("title, key, price", [
+    ("Boîtier PC Lian-Li O11 Dynamic EVO", "case:lian li o11 dynamic evo", 100),
+    ("be quiet! Pure Base 500DX", "case:be quiet pure base 500dx", 55),
+    ("Gehäuse Fractal Design North", "case:fractal north", 80),
+    ("Corsair 4000D Airflow", "case:corsair 4000d", 50),
+    ("Boîtier PC Thermaltake ATX noir", "case:thermaltake", 35),
+    ("Boitier PC gamer tour ATX RGB", "case:generic", 20),
+    ("Boîtier Aerocool Cylon mini tower", "case:budget", 20),
+])
+def test_cases_are_recognized(catalog, title, key, price):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is Category.CASE
+    assert keys(result) == [key] and result.components[0].ref_price == price
+
+
+@pytest.mark.parametrize("title, key", [
+    ("Watercooling Arctic Liquid Freezer III 360 A-RGB", "cooling:aio-360"),
+    ("NZXT Kraken Elite 360 LCD", "cooling:aio-360-lcd"),
+    ("Corsair H150i Elite", "cooling:aio-360"),
+    ("Watercooling 240mm RGB", "cooling:aio-240-generic"),
+    ("Refroidissement liquide Deepcool LS720", "cooling:aio-360"),
+    ("Watercooling AIO Thermaltake - TH420 V2 argb", "cooling:aio-420"),
+])
+def test_aio_coolers_are_recognized(catalog, title, key):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is Category.COOLING and keys(result) == [key]
+
+
+def test_case_bundles_and_non_cases(catalog):
+    bundle = catalog.classify("Boîtier PC MS-Tech CA-0130 + Alimentation Advance 650W")
+    assert bundle.category is Category.KIT
+    assert {c.category for c in bundle.components} == {Category.CASE, Category.PSU}
+    # « boîtier d'origine » = la boîte du produit ; waterblock = pièce de custom loop.
+    assert catalog.classify("Ryzen 7 5800X avec boitier d'origine").category is Category.CPU
+    assert catalog.classify("Waterblock EK RTX 3080").category is None
+    assert catalog.classify("Corsair RM850x 850W gold").category is Category.PSU
+    # Annonces réelles mal reconnues au premier essai (04/11/2026).
+    psu = catalog.classify("Boitier Corsair RM1000x 80 PLUS Gold 1000 Watts Bloc d'alimentation")
+    assert psu.category is Category.PSU
+    assert catalog.classify("Boîtier Cenmate USB-C – 1 baie HDD/SSD SATA").category is None
+    assert catalog.classify("Thermaltake Pacific Gaming R240 D5 – Kit Watercooling").category \
+        is None
+    assert catalog.classify("Kit de support de montage watercooling 240 AM4").category is None
+    assert catalog.classify("Casque Gamer Razer Kraken X Console").category is None
+    assert catalog.classify("ASUS (modèle Vivo AiO V221IC)").category is None
+    assert catalog.classify("Sonde capteur DS18B20 boitier TO-92").category is None
+    assert catalog.classify("EKWB kit complet de watercooling pour AM5 et RTX4080").category \
+        is None
+    # Boîtier vendu avec une carte graphique : seule la carte est valorisée (prudent).
+    assert catalog.classify("RTX 3070 + boitier").category is Category.GPU
+
+
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199
@@ -258,7 +310,6 @@ def test_real_titles_are_recognised(catalog, title, expected):
         "Dell Precision 3660 | i7-12700 | 16 Go DDR5 | SSD 512 Go | Windows 11 Pro",
         "barrette ram serveur 16 go ddr4 pc4-2400t 2400mhz ecc samsung rdimm",
         "Kit RAM Server 16GB 4x4GB DDR4 2133MHz ECC Registered RDIMM",
-        "Boîtier PC MS-Tech CA-0130 + Alimentation Advance 650W (MPT-6500)",
         "SATECHI Boîtier SSD NVMe USB4 pour Mac Mini M4, Jusqu'à 8 To",
         "RTX 2060 12gb caja vacía",
         "Pc fisso i5-10400 16gb ram",

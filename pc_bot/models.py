@@ -14,6 +14,8 @@ class Category(StrEnum):
     RAM = "ram"
     SSD = "ssd"
     PSU = "psu"
+    COOLING = "cooling"
+    CASE = "case"
     KIT = "kit"
     PC = "pc"
     # Mini-ordinateurs (Raspberry Pi) : suivis via les listes de souhaits uniquement.
@@ -31,6 +33,8 @@ CATEGORY_LABELS = {
     Category.RAM: "Mémoire vive",
     Category.SSD: "SSD",
     Category.PSU: "Alimentation",
+    Category.COOLING: "Watercooling",
+    Category.CASE: "Boîtier",
     Category.KIT: "Kit / lot",
     Category.PC: "PC complet",
     Category.SBC: "Raspberry Pi",

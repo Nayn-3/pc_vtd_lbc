@@ -34,7 +34,8 @@ ACCESSORY = re.compile(
     r"|fan de rechange|adaptateur|adaptador|adattatore|boitier externe|boitier ssd|ssd case"
     r"|enclosure|carcasa|caja vacia|scatola vuota|scatole|dock|ventirad pour"
     r"|ventirad (?:\+ |et )?(?:sa |la )?boite"
-    r"|cables? d alimentation|cordon|chargeur|light enhancement kit)\b"
+    r"|cables? d alimentation|cordon|chargeur|light enhancement kit"
+    r"|watercooling custom|custom loop|boucle custom|kit complet de watercooling)\b"
 )
 CASE = re.compile(r"\b(boitier|boiter)\b")
 LAPTOP = re.compile(
@@ -136,7 +137,49 @@ CATEGORY_PRIORITY = [
     Category.PSU,
     Category.SSD,
     Category.RAM,
+    Category.COOLING,
+    Category.CASE,
 ]
+# Pièces qui, vendues avec un boîtier, forment un lot « boîtier + ... » plutôt qu'une pièce.
+CASE_BUNDLE = {Category.CASE, Category.PSU, Category.COOLING, Category.SSD}
+
+# Watercooling tout-en-un (les pièces de custom loop restent des accessoires, voir ACCESSORY).
+AIO_WORD = re.compile(
+    r"\b(water ?cooling|watercool|aio|refroidissement (?:par )?liquide|liquid cooler"
+    r"|liquid freezer|nzxt kraken|galahad|icue (?:link )?h\d+i|wasserkuhlung|wakü|waku"
+    r"|raffreddamento a liquido|dissipatore a liquido|refrigeracion liquida)\b")
+# « AiO » seul désigne aussi un PC tout-en-un (« ASUS Vivo AiO ») : il faut alors une taille
+# de radiateur ou un mot de refroidissement.
+AIO_COOLING_HINT = re.compile(r"\b(cooler|cooling|liquid|liquide|rgb|argb|cpu|pompe|radiateur)\b")
+# Taille du radiateur, aussi collée au nom du modèle (« TH420 », « K240 », « 240R »).
+AIO_SIZE = re.compile(r"(?<!\d)(120|140|240|280|360|420)(?!\d)")
+AIO_LCD = re.compile(r"\b(lcd|ecran|display|screen|kraken elite|z53|z63|z73)\b")
+# Boîtier PC (les boîtiers externes et coques sont des accessoires, voir ACCESSORY).
+CASE_WORD = re.compile(
+    r"\b(boitier|boiter|gehause|chassis|pc case|case pc|tower case|atx case|case atx"
+    r"|midi tower|mid tower|mini tower|full tower|caja pc|caja atx|torre pc|case gaming)\b")
+CASE_FIRST = re.compile(r"^\W*(?:boitier|boiter|gehause|chassis|caja|case|torre)\b")
+CASE_NOT = re.compile(r"\bboitier d (?:origine|alimentation)\b")
+# Boîtier vendu avec des pièces non reconnues (« Torre PC con placa... ») : pas un boîtier seul.
+CASE_WITH_PARTS = re.compile(
+    r"\b(processeur|procesador|processore|cpu|carte mere|placa|scheda madre|mainboard|ram"
+    r"|memoire|carte graphique|gpu|i[3579]|ryzen|xeon|pentium)\b")
+# Boîtier sans marque : seulement si l'annonce commence par le boîtier et parle d'un PC.
+CASE_PC_HINT = re.compile(
+    r"\b(pc|atx|itx|matx|micro atx|e atx|gamer|gaming|tower|tour|verre|vitre|trempe|rgb|mesh"
+    r"|ventilateurs?|fans?)\b")
+# Boîtier sans marque qui n'est pas un boîtier PC (disque externe, NAS, multimédia...).
+CASE_OTHER = re.compile(
+    r"\b(baie|hdd|disque dur|multimedia|nas|sata|m 2|nvme|decodeur|tv|cpl|fibre|dvd"
+    r"|disquette|cle usb|carte sd|batterie|onduleur|electrique|fusible|ssd|ugreen|orico"
+    r"|cenmate|raspberry|serveur|server|rack|ibm)\b")
+# Pièces de watercooling custom ou de montage : pas un AIO complet.
+COOLER_NOT = re.compile(
+    r"\b(support|fixation|bracket|montage|adaptateur|pompe seule|reservoir|tuyaux?|raccords?"
+    r"|fittings?|d5|ddc|custom|pacific|radiateur seul|liquide de refroidissement|coolant"
+    r"|ventilateurs? seuls?|casque|headset|cuffie|auriculares|kopfhorer)\b")
+# « Boîtier + alimentation » : un lot seulement si les deux sont vendus ensemble.
+BUNDLE_JOINER = re.compile(r"\+|\b(avec|et|with|und|con|y|inclus|offerte?)\b")
 KIT_CORE = {Category.CPU, Category.MOTHERBOARD, Category.RAM}
 
 
@@ -426,6 +469,64 @@ class ComponentCatalog:
         return [self._component(Category.PSU, key, f"Alimentation {watts} W{cert_label}", price,
                                 notes=notes)]
 
+    def find_coolers(self, text: str) -> list[Component]:
+        """Watercooling tout-en-un : valeur selon la taille du radiateur, la marque et l'écran."""
+        cfg = self.data["cooling"]
+        model_size = next((size for model, size in cfg["models"].items()
+                           if re.search(rf"\b{re.escape(model)}\b", text)), None)
+        words = {m.group(1) for m in AIO_WORD.finditer(text)}
+        if words == {"aio"} and model_size is None and not (
+                AIO_SIZE.search(text) or AIO_COOLING_HINT.search(text)):
+            words = set()
+        if (not words and model_size is None) or COOLER_NOT.search(text):
+            return []
+        sizes = cfg["aio_price_by_size"]
+        size_match = AIO_SIZE.search(text)
+        size = int(size_match.group(1)) if size_match else model_size
+        notes = []
+        if size is None:
+            size = min(sizes)
+            notes.append("Taille du radiateur non précisée : estimée au plus petit modèle.")
+        brand = any(re.search(rf"\b{re.escape(b)}\b", text) for b in cfg["brands"])
+        lcd = bool(AIO_LCD.search(text))
+        price = sizes[size] * (cfg["lcd_multiplier"] if lcd else 1)
+        if not brand:
+            price *= cfg["unknown_brand_multiplier"]
+            notes.append("Marque peu connue ou non précisée : revente difficile.")
+        key = f"aio-{size}" + ("-lcd" if lcd else "") + ("" if brand else "-generic")
+        label = f"Watercooling AIO {size} mm" + (" avec écran" if lcd else "")
+        return [self._component(Category.COOLING, key, label, price, notes=notes)]
+
+    def find_cases(self, text: str) -> list[Component]:
+        """Boîtier PC : prix du modèle connu, sinon selon la marque."""
+        if CASE_NOT.search(text) or CASE_WITH_PARTS.search(text):
+            return []
+        cfg = self.data["case"]
+        for alias, brand in cfg["aliases"].items():
+            text = re.sub(rf"\b{re.escape(alias)}\b", brand, text)
+        for brand, models in cfg["brands"].items():
+            if not re.search(rf"\b{re.escape(brand)}\b", text):
+                continue
+            for model, price in (models or {}).items():
+                if re.search(rf"\b{re.escape(str(model))}\b", text):
+                    return [self._component(Category.CASE, f"{brand} {model}",
+                                            f"Boîtier {brand.title()} {str(model).upper()}",
+                                            price)]
+            if CASE_WORD.search(text):
+                return [self._component(Category.CASE, brand, f"Boîtier {brand.title()}",
+                                        cfg["known_brand"],
+                                        notes=["Modèle de boîtier non reconnu : valeur moyenne "
+                                               "de la marque."])]
+        if (not CASE_WORD.search(text) or CASE_OTHER.search(text)
+                or not CASE_FIRST.search(text) or not CASE_PC_HINT.search(text)):
+            return []
+        budget = any(re.search(rf"\b{re.escape(b)}\b", text) for b in cfg["budget_brands"])
+        return [self._component(Category.CASE, "budget" if budget else "generic",
+                                "Boîtier entrée de gamme" if budget else "Boîtier sans marque",
+                                cfg["generic"],
+                                notes=["Boîtier d'entrée de gamme ou sans marque : se revend "
+                                       "mal, surtout avec le port."])]
+
     # -- Classification -----------------------------------------------------------------
 
     @property
@@ -437,6 +538,8 @@ class ComponentCatalog:
             (Category.RAM, self.find_ram),
             (Category.SSD, self.find_ssds),
             (Category.PSU, self.find_psus),
+            (Category.COOLING, self.find_coolers),
+            (Category.CASE, self.find_cases),
         ]
 
     def classify(self, title: str, include_full_pcs: bool = False,
@@ -456,7 +559,8 @@ class ComponentCatalog:
         full_pc = FULL_PC.search(text) or (
             FULL_PC_WEAK.search(text) and not COMPONENT_FIRST.search(text)
         )
-        if full_pc:
+        # « Boîtier tour PC gamer ATX » : un boîtier vide, pas un PC complet.
+        if full_pc and not CASE_FIRST.search(text):
             if not include_full_pcs:
                 return Classification(None, rejection="PC complet")
             # La configuration est souvent détaillée dans la description plutôt que le titre.
@@ -480,8 +584,27 @@ class ComponentCatalog:
             components = [c for category in CATEGORY_PRIORITY for c in found.get(category, [])]
             return Classification(Category.KIT, components)
 
+        if Category.CASE in found and found.keys() <= CASE_BUNDLE:
+            case = found[Category.CASE][0]
+            if Category.SSD in found and case.key in ("case:generic", "case:budget"):
+                return Classification(None, rejection="boîtier externe pour disque")
+            found.pop(Category.SSD, None)
+            # « Boîtier Corsair RM1000x » : « boîtier » décrit l'alimentation, pas un lot.
+            if len(found) > 1 and not BUNDLE_JOINER.search(text):
+                found.pop(Category.CASE)
+                primary = next(category for category in CATEGORY_PRIORITY if category in found)
+                return Classification(primary, found[primary])
+            # « Boîtier + alimentation » : lot valorisé comme la somme des pièces.
+            if len(found) > 1:
+                components = [c for category in CATEGORY_PRIORITY
+                              for c in found.get(category, [])]
+                return Classification(Category.KIT, components)
+            return Classification(Category.CASE, found[Category.CASE])
         if CASE.search(text) and found.keys() <= {Category.PSU, Category.SSD}:
             return Classification(None, rejection="boîtier (PC ou externe)")
+        found.pop(Category.CASE, None)
+        if not found:
+            return Classification(None, rejection="boîtier vendu avec d'autres pièces")
         if MULTIPLE_UNITS.search(text) and Category.RAM not in found:
             return Classification(None, rejection="lot de plusieurs exemplaires")
         primary = next(category for category in CATEGORY_PRIORITY if category in found)

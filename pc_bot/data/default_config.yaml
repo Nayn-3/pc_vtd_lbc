@@ -52,7 +52,8 @@ pricing:
       vinted: {percent: 0.05, fixed: 0.70}
       leboncoin: {percent: 0.04, fixed: 0.99}
     # Port estimé par catégorie (euros) quand l'annonce ne l'indique pas.
-    shipping: {gpu: 7, cpu: 5, motherboard: 7, ram: 5, ssd: 5, psu: 8, kit: 10, pc: 30, sbc: 5}
+    shipping: {gpu: 7, cpu: 5, motherboard: 7, ram: 5, ssd: 5, psu: 8, cooling: 9, case: 18,
+               kit: 10, pc: 30, sbc: 5}
     # Revente un peu sous les prix demandés (négociation, vente rapide) : 0.10 = 10 %.
     resale_discount: 0.10
   # Remise minimale exigée pour un composant avec un défaut réparable.
@@ -77,6 +78,8 @@ pricing:
     ram: 250
     ssd: 200
     psu: 150
+    cooling: 200
+    case: 250
     kit: 900
     pc: 1500
     sbc: 200
@@ -147,6 +150,8 @@ sources:
       - {query: "pc gamer", max_price: 1500}
       - {query: "pc gaming", max_price: 1500}
       - {query: "kit ryzen", max_price: 900}
+      - {query: "watercooling", max_price: 200}
+      - {query: "boitier pc", max_price: 250}
 
 # Liste de souhaits (achats pour toi) : toute annonce fonctionnelle du modèle sous le
 # prix maximum est signalée, même si ce n'est pas une affaire pour la revente. Chaque
@@ -184,6 +189,8 @@ discord:
     ram: ram
     ssd: ssd
     psu: alim
+    cooling: watercooling
+    case: boitier
     kit: kits
     pc: pc-complets
     default: bot-status      # messages d'état, résumé quotidien, catégories sans salon
@@ -216,3 +223,5 @@ searches:
   - {query: "tour gamer", max_price: 1500}
   - {query: "kit am4", max_price: 900}
   - {query: "kit am5", max_price: 900}
+  - {query: "watercooling", max_price: 200}
+  - {query: "boitier pc", max_price: 250}

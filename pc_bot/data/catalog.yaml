@@ -339,3 +339,58 @@ psu:
            fsp, enermax, silverstone, deepcool, asus, rog, msi, gigabyte, aorus, montech,
            chieftec, sharkoon]
   min_watts: 550
+
+cooling:
+  # Watercooling tout-en-un (AIO) d'occasion, par taille de radiateur (mm). Prix d'une
+  # marque reconnue sans écran ; estimations du 04/11/2026, à affiner avec l'historique.
+  aio_price_by_size: {120: 25, 140: 28, 240: 45, 280: 55, 360: 65, 420: 85}
+  # Écran LCD sur la pompe (Kraken Elite, iCUE LINK LCD, Galahad LCD...).
+  lcd_multiplier: 1.6
+  unknown_brand_multiplier: 0.6
+  # Modèles dont la taille se lit dans le nom.
+  models: {h60: 120, h60i: 120, h100: 240, h100i: 240, h100x: 240, h115i: 280, h150i: 360,
+           h170i: 420, kraken x53: 240, kraken x63: 280, kraken x73: 360, ls520: 240,
+           ls720: 360, le520: 240, le720: 360}
+  brands: [corsair, nzxt, kraken, arctic, lian li, deepcool, be quiet, bequiet, ekwb, ek,
+           cooler master, coolermaster, msi, asus, rog, thermalright, alphacool, fractal,
+           montech, thermaltake, gigabyte, aorus, id cooling, enermax, silverstone, phanteks,
+           noctua, hyte]
+
+case:
+  # Boîtier PC d'occasion : prix du modèle s'il est connu, sinon selon la marque.
+  # Estimations du 04/11/2026 (environ 50 % du neuf), à affiner avec l'historique.
+  generic: 20          # sans marque reconnue, ou marque d'entrée de gamme
+  known_brand: 35      # marque reconnue, modèle non listé
+  budget_brands: [aerocool, kolink, mars gaming, spirit of gamer, advance, tacens, nox,
+                  zalman, xigmatek, bluestork, empire gaming, sharkoon, cougar, inter tech]
+  brands:
+    lian li: {o11 dynamic evo: 100, o11 dynamic: 80, o11 vision: 90, o11 air mini: 60,
+              lancool 3: 80, lancool iii: 80, lancool 216: 60, lancool 215: 50, lancool 205: 40,
+              lancool ii: 55, lancool 2: 55, a3: 50}
+    fractal: {torrent: 100, north: 80, define 7: 80, meshify 2: 70, ridge: 70, define r6: 60,
+              meshify c: 45, pop air: 45, focus 2: 35}
+    nzxt: {h9: 110, h7: 70, h6: 70, h710: 50, h5: 50, h510: 35, h500: 30}
+    hyte: {y70: 130, y60: 100, y40: 80}
+    corsair: {7000d: 120, 6500x: 110, 5000d: 80, 2500x: 60, 4000d: 50, 3500x: 50, 4000x: 50,
+              3000d: 40, 275r: 30}
+    be quiet: {dark base pro 901: 120, light base 900: 110, dark base 900: 90, dark base 701: 90,
+               light base 600: 80, shadow base 800: 80, pure base 501: 55, pure base 500dx: 55,
+               pure base 500: 45}
+    phanteks: {nv7: 110, evolv x: 80, nv5: 70, p500a: 55, xt pro: 45, p400a: 35}
+    cooler master: {h500: 50, td500: 45, nr200: 45}
+    montech: {king 95: 80, sky two: 55, air 903: 50, xr: 45}
+    deepcool: {ch560: 45, ch510: 35, cc560: 25, matrexx: 25}
+    asus: {hyperion: 150, ap201: 50}
+    rog: {hyperion: 150}
+    thermaltake: {view 71: 70, core p3: 70, ceres: 60}
+    jonsbo: {d41: 45, d31: 40}
+    antec: {c8: 60, flux: 40}
+    msi: {mpg velox: 50, mag forge: 35}
+    silverstone: {}
+    gigabyte: {}
+    aorus: {}
+    inwin: {}
+    in win: {}
+    ssupd: {meshlicious: 70}
+  aliases: {bequiet: be quiet, coolermaster: cooler master, lianli: lian li,
+            fractal design: fractal}
