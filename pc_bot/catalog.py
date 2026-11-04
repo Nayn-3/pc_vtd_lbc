@@ -40,12 +40,24 @@ CASE = re.compile(r"\b(boitier|boiter)\b")
 LAPTOP = re.compile(
     r"\b(laptop|pc portable|ordinateur portable|portable gamer|portatile|portatil|macbook"
     r"|notebook|so ?dimm|sodimm|thinkpad|latitude|elitebook|probook|vivobook|ideapad|zenbook"
-    r"|chromebook|ultrabook|matebook|surface (?:pro|go|laptop)|tablette|\d{2}(?: \d)? pouces)\b"
+    r"|chromebook|ultrabook|matebook|surface (?:pro|go|laptop)|tablette|\d{2}(?: \d)? pouces"
+    # Gammes de portables gamer et processeurs mobiles (« Ryzen 5 7535H », « i7 12700H »),
+    # vus parmi les « PC Gamer » le 04/11/2026.
+    r"|tuf (?:gaming )?[af]\d{2}|thin (?:gf63|a15|15)|legion (?:5|7|pro|slim)"
+    r"|omen (?:1\d|transcend)"
+    # (« Victus 15L » est une tour ; « Wraith Stealth » un ventirad : non retenus.)
+    r"|victus(?! 15 ?l)|nitro (?:5|v|an\d*)|predator helios|helios"
+    r"|rog (?:strix g\d*|zephyrus|flow)|zephyrus|katana|cyborg|sword 1\d|msi stealth|raider"
+    r"|aorus 1\d|loq"
+    r"|\d{4,5}h[sx]?)\b"
 )
 FULL_PC = re.compile(
     r"\b(pc gamer|pc gaming|pc complet|unite centrale|tour gamer|tour gaming|tour pc"
     r"|config complete|configuration complete|ordinateur (?:gamer|gaming|complet)"
-    r"|gaming pc|desktop pc|tout en un|all in one)\b"
+    r"|gaming pc|desktop pc|tout en un|all in one"
+    # Tours gamer de marque (« Lenovo Legion T5 – RTX 3070 » était pris pour une carte seule).
+    r"|legion t\d|legion tower|omen \d{2} ?l|victus 15 ?l|alienware aurora"
+    r"|msi (?:aegis|trident|codex))\b"
 )
 # Mots qui désignent aussi l'usage d'un composant ("RAM pour PC de bureau", "SSD + Windows 11") :
 # ils ne signalent un PC complet que si le titre ne commence pas par le composant.
@@ -506,6 +518,9 @@ class ComponentCatalog:
     def classify_full_pc(self, text: str) -> Classification:
         """PC complet : composants reconnus + estimation des pièces non détaillées."""
         gpus, cpus = self.find_gpus(text), self.find_cpus(text)
+        if gpus and not cpus:
+            vague = self.vague_cpu(text)
+            cpus = [vague] if vague else []
         if not gpus or not cpus:
             missing = "carte graphique" if not gpus else "processeur"
             return Classification(None, rejection=f"PC complet : {missing} non identifié(e)")
@@ -535,9 +550,41 @@ class ComponentCatalog:
                                           cfg["case"] + cfg["cooler"]))
         return Classification(Category.PC, components)
 
+    def vague_cpu(self, text: str) -> Component | None:
+        """Processeur cité sans modèle (« Intel Core i5 », « Ryzen 5 », « AMD ») dans un PC.
+
+        Valeur prudente : le modèle le moins cher de la gamme au catalogue (environ 225 PC
+        gamer écartés faute de modèle précis entre le 31/10 et le 04/11/2026).
+        """
+        for pattern, prefix, label in VAGUE_CPUS:
+            match = pattern.search(text)
+            if match:
+                family = prefix.format(*match.groups())
+                prices = [price for key, price in self.cpus.items() if key.startswith(family)]
+                if prices:
+                    name = label.format(*match.groups())
+                    return Component(
+                        Category.CPU, f"estimation:cpu-{family.strip().replace(' ', '-')}",
+                        f"{name} (modèle non précisé, estimé)", round(min(prices), 2),
+                        notes=(f"Processeur « {name} » sans modèle exact : estimé au moins cher "
+                               "de la gamme, demande le modèle au vendeur.",))
+        return None
+
     def _estimated(self, category: Category, key: str, label: str, price: float) -> Component:
         """Pièce non détaillée dans l'annonce, estimée au prix d'entrée de gamme."""
         return Component(category, f"estimation:{key}", f"{label} (estimé)", round(price, 2))
+
+
+# Processeurs cités sans modèle, du plus précis au plus vague : (motif, préfixe des clés du
+# catalogue, libellé).
+VAGUE_CPUS = (
+    # Un numéro de modèle absent du catalogue (« i7 6700k », « Ryzen 5 1600x ») n'est pas un
+    # processeur vague : l'estimer au prix de la gamme récente le surévaluerait.
+    (re.compile(r"\bryzen ?([3579])\b(?! ?\d{3,4})"), "ryzen {}", "Ryzen {}"),
+    (re.compile(r"\b(?:intel |core )*i([3579])\b(?! ?\d{3,5})"), "i{} ", "Intel Core i{}"),
+    (re.compile(r"\bryzen\b(?! ?\d)|\bamd\b(?! ryzen ?\d)"), "ryzen", "AMD Ryzen"),
+    (re.compile(r"\bintel\b(?! (?:core )?i?\d)"), "i", "Intel Core"),
+)
 
 
 def _ram_speed(text: str, ddr: str) -> int | None:
