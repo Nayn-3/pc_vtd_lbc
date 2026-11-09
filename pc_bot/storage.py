@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .models import Listing
-from .text import normalize
+from .text import is_distinctive_title, normalize
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings (
@@ -225,9 +225,9 @@ class Storage:
 
     # -- Republications et vendeurs ignorés ------------------------------------------
 
-    # Un titre assez long et identique au caractère près ne vient pas de deux vendeurs
-    # différents par hasard : c'est la même annonce, même depuis un nouveau compte.
-    DISTINCTIVE_TITLE = 20
+    # Un titre identique au caractère près et assez particulier (au moins deux mots propres à
+    # l'annonce, voir text.is_distinctive_title) ne vient pas de deux vendeurs par hasard :
+    # c'est la même annonce, même depuis un nouveau compte.
 
     def find_repost(self, listing: Listing, within_hours: float = 48,
                     price_tolerance: float = 0.05) -> str | None:
@@ -236,7 +236,7 @@ class Storage:
         3070 »), le vendeur doit aussi être le même."""
         since = (datetime.now(UTC) - timedelta(hours=within_hours)).isoformat()
         title_key = normalize(listing.title)
-        distinctive = len(title_key) >= self.DISTINCTIVE_TITLE
+        distinctive = is_distinctive_title(listing.title)
         row = self.conn.execute(
             """SELECT uid FROM listings
                WHERE source = ? AND uid != ? AND title_key = ? AND last_seen >= ?
@@ -284,6 +284,28 @@ class Storage:
         row = self.conn.execute(
             "SELECT source, seller, title FROM listings WHERE uid = ?", (uid,)).fetchone()
         return tuple(row) if row else None
+
+    def recent_from_seller(self, source: str, seller: str, since: datetime,
+                           exclude_uid: str) -> list[tuple[str, float]]:
+        """(titre, prix) des autres annonces publiées par ce vendeur depuis ``since``."""
+        return [tuple(row) for row in self.conn.execute(
+            """SELECT title, price FROM listings
+               WHERE source = ? AND seller = ? AND uid != ? AND first_seen >= ?
+               ORDER BY first_seen""",
+            (source, seller, exclude_uid, since.astimezone(UTC).isoformat()))]
+
+    def unignore_title(self, source: str, title: str) -> bool:
+        with self.conn:
+            cursor = self.conn.execute(
+                "DELETE FROM ignored_titles WHERE source = ? AND title_key = ?",
+                (source, normalize(title)))
+        return cursor.rowcount > 0
+
+    def purge_uid(self, uid: str) -> int:
+        """Retire de l'historique le prix d'une seule annonce."""
+        with self.conn:
+            cursor = self.conn.execute("DELETE FROM price_observations WHERE uid = ?", (uid,))
+        return cursor.rowcount
 
     def purge_title(self, source: str, title: str) -> int:
         """Retire de l'historique les prix de toutes les annonces portant ce titre."""

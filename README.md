@@ -300,7 +300,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/souhait liste` | voir sa liste |
 | `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
 | `/souhait test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |
-| `/ignorer lien:<annonce>` | bloque une annonce frauduleuse, ses republications (même depuis un nouveau compte) et son vendeur, et retire leurs prix de l'historique |
+| `/ignorer lien:<annonce>` | bloque une annonce frauduleuse et son vendeur, et retire leurs prix de l'historique. Si le titre est assez particulier (« Gainward Phantom RTX 4070 Ti Super »), ses republications depuis un autre compte sont aussi bloquées ; un titre banal (« Carte graphique RTX 4070 Ti super ») ne l'est pas, pour ne pas écarter les vendeurs honnêtes |
 | `/prix modele:rtx 3070` | prix de référence et prix observés |
 | `/leaderboard` | modèles les plus vus avec médiane, minimum et ventes (catégorie et nombre de lignes en option) |
 | `/statut` | dernière tournée, sources en pause, nombre de souhaits |

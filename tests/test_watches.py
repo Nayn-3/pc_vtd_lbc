@@ -122,8 +122,41 @@ def test_ignore_from_url(service):
     message = service.ignore_from_url("https://www.vinted.fr/items/55-rtx-5070-ti")
     assert "scammeur" in message and "1 prix retiré" in message
     assert storage.is_ignored("vinted", "scammeur")
-    assert storage.is_ignored_title("vinted", "rtx 5070 TI")
+    # « RTX 5070 Ti » est un titre banal : le bloquer écarterait aussi les vendeurs honnêtes.
+    assert not storage.is_ignored_title("vinted", "rtx 5070 TI")
     with pytest.raises(WatchError, match="jamais vu"):
         service.ignore_from_url("https://www.vinted.fr/items/999")
     with pytest.raises(WatchError, match="non reconnu"):
         service.ignore_from_url("pas un lien")
+
+
+def test_ignore_keeps_generic_titles_of_other_sellers(service):
+    """Cas réel du 09/11/2026 : « Carte graphique RTX 4070 Ti super » d'un arnaqueur."""
+    from pc_bot.models import Listing
+
+    storage = service.prices.storage
+    scam = Listing("leboncoin", "3305337104", "Carte graphique RTX 4070 Ti super", 400,
+                   "https://www.leboncoin.fr/ad/accessoires_informatique/3305337104",
+                   seller="sac10")
+    honest = Listing("leboncoin", "3301684410", "Carte Graphique RTX 4070 Ti super", 500,
+                     "https://www.leboncoin.fr/ad/accessoires_informatique/3301684410",
+                     seller="fluo54")
+    for item in (scam, honest):
+        storage.save_listing(item, "gpu")
+        storage.record_price(item.uid, "gpu:rtx 4070 ti super", item.price)
+    message = service.ignore_from_url(scam.url)
+    assert "trop banal" in message and "1 prix retiré" in message
+    assert storage.is_ignored("leboncoin", "sac10")
+    assert not storage.is_ignored_title("leboncoin", honest.title)
+    assert storage.conn.execute("SELECT uid FROM price_observations").fetchall() == [
+        (honest.uid,)]
+
+
+def test_ignore_blocks_distinctive_titles():
+    from pc_bot.text import is_distinctive_title
+
+    assert is_distinctive_title("Gainward Phantom GeForce RTX 4070 Ti Super 16 Go neuve")
+    assert is_distinctive_title("MSI RTX 5070 Ti Gaming Trio OC 16Go neuve")
+    assert not is_distinctive_title("Carte graphique RTX 4070 Ti super")
+    assert not is_distinctive_title("RTX 3070 très bon état")
+    assert not is_distinctive_title("Kit RAM DDR4 32 Go (2x16 Go) 3200 MHz neuf")

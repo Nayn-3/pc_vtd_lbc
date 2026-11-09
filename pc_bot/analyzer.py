@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .catalog import ComponentCatalog
@@ -13,6 +14,12 @@ from .pricing import PriceEngine
 from .text import normalize
 
 MIN_PRICE = 5
+# Vendeur qui publie en peu de temps plusieurs pièces chères sous le marché : signature d'un
+# compte piraté (RTX 4070 Ti Super à 400 € et RTX 5070 Ti à 550 € publiées à 9 s d'écart,
+# puis paiement par virement exigé, le 09/11/2026).
+BURST_HOURS = 24
+BURST_MIN_VALUE = 150
+BURST_MIN_DISCOUNT = 0.15
 # Annonces de plusieurs pièces, valorisées comme la somme des pièces vendues séparément.
 MULTI_PART = {Category.KIT, Category.PC}
 # Mots désignant une boîte ; associés à un prix très bas, l'annonce ne vend peut-être que
@@ -241,6 +248,13 @@ class Analyzer:
         elif listing.seller_reviews == 0:
             warnings.append("Compte vendeur sans aucun avis : demande des photos datées avec "
                             "ton pseudo et paie uniquement via la plateforme.")
+        burst = self.seller_burst(listing) if reference.value >= BURST_MIN_VALUE else []
+        if burst:
+            warnings.insert(0, "⚠️ VENDEUR SUSPECT : il a aussi publié "
+                            + ", ".join(f"{title[:40]} à {euros(price)}" for title, price in burst)
+                            + f" sous le prix du marché en moins de {BURST_HOURS} h. Schéma "
+                            "typique d'un compte piraté : refuse tout paiement hors plateforme "
+                            "(virement, lien de paiement envoyé par message).")
 
         if reference.samples < self.prices.min_samples:
             warnings.append(f"Référence estimée : seulement {reference.samples} annonce(s) "
@@ -256,6 +270,22 @@ class Analyzer:
                             "via la plateforme.")
         if not listing.description_checked:
             warnings.append("Description non vérifiée : lis-la avant d'acheter.")
+
+    def seller_burst(self, listing: Listing) -> list[tuple[str, float]]:
+        """Autres pièces chères publiées sous le marché par le même vendeur, récemment."""
+        if not listing.seller:
+            return []
+        since = datetime.now(UTC) - timedelta(hours=BURST_HOURS)
+        suspicious = []
+        for title, price in self.prices.storage.recent_from_seller(
+                listing.source, listing.seller, since, listing.uid):
+            classification = self.catalog.classify(title, self.include_full_pcs)
+            if classification.category is None or classification.category in MULTI_PART:
+                continue
+            value = self.prices.reference(classification.components[0]).value
+            if value >= BURST_MIN_VALUE and price <= value * (1 - BURST_MIN_DISCOUNT):
+                suspicious.append((title, price))
+        return suspicious
 
     def record(self, evaluation: Evaluation) -> None:
         """Mémorise le prix d'une annonce fonctionnelle d'un composant unique."""
