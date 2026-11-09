@@ -31,3 +31,32 @@ def find_affirmed(pattern: re.Pattern[str], text: str) -> re.Match[str] | None:
         if not is_negated(text, match.start()):
             return match
     return None
+
+
+# Mots qui ne distinguent pas une annonce d'une autre : catégorie, marque du fabricant de la
+# puce, état, formules de vente, unités. « Carte graphique RTX 4070 Ti super » n'a aucun
+# mot distinctif : deux vendeurs honnêtes peuvent l'écrire au mot près (vu le 09/11/2026).
+GENERIC_WORDS = set("""
+carte graphique graphics card video scheda grafica tarjeta grafikkarte gpu processeur cpu
+processor processore procesador prozessor carte mere motherboard mainboard placa base scheda
+madre ram memoire memory memoria barrette barrettes kit lot pack ssd nvme disque alimentation
+alim psu boitier case watercooling aio pc gamer gaming ordinateur fixe tour
+nvidia geforce amd radeon intel ryzen core ultra ti super xt xtx gre oc
+neuf neuve new nuevo nuovo neu occasion usage utilise utilisee tres bon bonne etat parfait
+excellent comme fonctionne fonctionnel fonctionnelle teste testee garantie facture boite
+origine sous blister scelle vend vends vente a de du des la le les et en avec pour sans the
+for with and or ou go gb to tb mhz mo bits bit
+""".split())
+
+
+def distinctive_words(title: str) -> list[str]:
+    """Mots propres à cette annonce (marque de carte, gamme, couleur...), hors vocabulaire
+    générique et références contenant des chiffres (« 4070 », « 16go »)."""
+    return [word for word in normalize(title).split()
+            if len(word) >= 3 and word not in GENERIC_WORDS
+            and not any(ch.isdigit() for ch in word)]
+
+
+def is_distinctive_title(title: str) -> bool:
+    """Titre assez particulier pour qu'un titre identique désigne la même annonce."""
+    return len(distinctive_words(title)) >= 2

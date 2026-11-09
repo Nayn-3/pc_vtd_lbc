@@ -14,6 +14,7 @@ from .catalog import ComponentCatalog
 from .config import Search
 from .models import Category, Evaluation, Listing
 from .pricing import PriceEngine
+from .text import is_distinctive_title
 
 # Propriétaire des souhaits déclarés dans config/config.yaml (alertes par webhook).
 CONFIG_OWNER = "config"
@@ -256,10 +257,17 @@ class WatchService:
             raise WatchError("Je n'ai jamais vu cette annonce : je ne peux pas identifier son "
                              "vendeur.")
         source, seller, title = known
-        # Le titre est bloqué aussi : l'arnaqueur republie souvent depuis un nouveau compte.
-        storage.ignore_title(source, title)
-        removed = storage.purge_title(source, title)
-        message = f"🚫 Annonce « {title[:60]} » ignorée, y compris ses republications"
+        if is_distinctive_title(title):
+            # Le titre est bloqué aussi : l'arnaqueur republie souvent depuis un nouveau compte.
+            storage.ignore_title(source, title)
+            removed = storage.purge_title(source, title)
+            message = f"🚫 Annonce « {title[:60]} » ignorée, y compris ses republications"
+        else:
+            # Titre banal (« Carte graphique RTX 4070 Ti super ») : le bloquer écarterait aussi
+            # les vendeurs honnêtes qui écrivent le même. Seuls l'annonce et le vendeur le sont.
+            removed = storage.purge_uid(uid)
+            message = (f"🚫 Annonce « {title[:60]} » ignorée (titre trop banal pour bloquer "
+                       "ses republications)")
         if seller:
             removed += storage.ignore_seller(source, seller, f"signalé via {uid}")
             message += f", et vendeur **{seller}** bloqué"

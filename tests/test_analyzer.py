@@ -205,3 +205,19 @@ def test_underpriced_full_pc_is_a_deal(storage, pricing_config):
     # 20 % sous la valeur des pièces : pas assez pour un PC (seuil de 25 %).
     near = analyzer.evaluate(listing(title, round(parts * 0.8), "Fonctionne", uid="3"))
     assert not near.is_deal
+
+
+def test_seller_publishing_several_cheap_high_end_parts_is_flagged(analyzer, storage):
+    """Cas réel du 09/11/2026 : compte piraté, deux grosses cartes bradées à 9 s d'écart."""
+    first = listing("RTX 3070 Gaming OC", 150, uid="a", seller="sac10")
+    storage.save_listing(first, "gpu")
+    ev = analyzer.evaluate(listing("RTX 3070 Ventus", 150, uid="b", seller="sac10"))
+    assert ev.is_deal
+    assert ev.warnings[0].startswith("⚠️ VENDEUR SUSPECT")
+    assert "RTX 3070 Gaming OC à 150 €" in ev.warnings[0]
+    # Un autre vendeur, ou une petite pièce, ne déclenche rien.
+    other = analyzer.evaluate(listing("RTX 3070 Ventus", 150, uid="c", seller="alice"))
+    assert not any("SUSPECT" in w for w in other.warnings)
+    storage.save_listing(listing("Ryzen 5 5600", 40, uid="d", seller="bob"), "cpu")
+    ev = analyzer.evaluate(listing("RTX 3070 Ventus", 150, uid="e", seller="bob"))
+    assert not any("SUSPECT" in w for w in ev.warnings)

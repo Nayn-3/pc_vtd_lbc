@@ -359,6 +359,15 @@ def test_short_common_titles_from_different_sellers_are_kept(make_bot, storage):
     assert bot.process(FakeSource([]), second) is not None
 
 
+def test_generic_title_from_another_seller_is_not_a_repost(make_bot):
+    first = listing("1", "Carte graphique RTX 3070 très bon état", 200)
+    second = listing("2", "Carte graphique RTX 3070 très bon état", 200)
+    first.seller, second.seller = "alice", "bob"
+    bot, _ = make_bot(FakeSource([]))
+    bot.process(FakeSource([]), first)
+    assert bot.process(FakeSource([]), second) is not None
+
+
 def test_ignored_title_blocks_new_accounts(make_bot, storage):
     storage.ignore_title("vinted", "MSI RTX 5070 Ti Gaming Trio OC 16Go neuve")
     bot, _ = make_bot(FakeSource([]))
