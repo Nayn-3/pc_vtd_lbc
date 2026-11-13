@@ -285,6 +285,32 @@ def test_gpu_memory_is_not_read_as_ram(catalog, title, description, ram):
     assert ram in keys(result)
 
 
+@pytest.mark.parametrize("title, description, gpu", [
+    # PC réel du 13/11/2026 : RTX 5060 8 Go lue « RTX 5060 Ti 16 Go » (le 16 Go de la RAM).
+    ("Gaming-PC – Ryzen 5 5600X | RTX 5060 | 16 GB RAM | Windows 11",
+     "Grafikkarte: MSI GeForce RTX 5060 8 GB GDDR7 Arbeitsspeicher: 16 GB Kingston Fury DDR4",
+     "gpu:rtx 5060"),
+    ("Pc Gaming RTX 4060 | Ryzen 5 | 16GB Ram | 1TB", "", "gpu:rtx 4060"),
+    ("PC GAMER RTX 5060 Ti 8 Go – Ryzen 5 5500 – 16 Go RAM", "", "gpu:rtx 5060 ti"),
+    ("PC gamer RTX 4060 Ti 16 Go Ryzen 5 5600 16 Go DDR4", "", "gpu:rtx 4060 ti 16gb"),
+    ("MSI RTX 4060 Ti 16GB Ventus", "", "gpu:rtx 4060 ti 16gb"),
+])
+def test_gpu_variant_comes_from_the_card_not_the_ram(catalog, title, description, gpu):
+    result = catalog.classify(title, include_full_pcs=True, description=description)
+    assert keys(result)[0] == gpu
+
+
+@pytest.mark.parametrize("title, description, ssd", [
+    ("Gaming-PC Ryzen 5 5600X RTX 5060", "Speicher: 500 GB M.2-SSD + 250 GB SATA-SSD",
+     "ssd:nvme-500"),
+    ("SSD M.2 SATA 480 Go - WD Green (M.2 2280)", "", "ssd:sata-480"),
+    ("SSD Samsung 870 EVO 1 To", "", "ssd:sata-1000"),
+])
+def test_ssd_type_is_read_next_to_its_capacity(catalog, title, description, ssd):
+    result = catalog.classify(title, include_full_pcs=True, description=description)
+    assert ssd in keys(result)
+
+
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199
