@@ -206,7 +206,7 @@ Le projet fonctionne sur Mac Intel comme sur Apple Silicon (M1, M2, M3…).
 1. Dans Discord, clique sur **+** (à gauche) → **Créer le mien** → **Pour moi et mes
    amis** → nomme le serveur (par exemple « PC Bot »).
 2. Crée un **salon textuel** par catégorie, par exemple : `#gpu`, `#cpu`, `#carte-mere`,
-   `#ram`, `#ssd`, `#alim`, `#watercooling`, `#boitier`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
+   `#ram`, `#ssd`, `#alim`, `#watercooling` (ventirads et watercoolings), `#boitier`, `#kits`, plus un salon `#bot-status` pour les messages d'état.
 3. Pour chaque salon : ⚙️ **Modifier le salon → Intégrations → Webhooks → Nouveau
    webhook → Copier l'URL du webhook**.
 4. Copie `.env.example` en `.env` (sur macOS : `cp .env.example .env`) :
@@ -429,6 +429,7 @@ Réglages principaux :
 | --- | --- | --- |
 | `general.interval_seconds` / `jitter_seconds` | pause entre deux tournées (± aléatoire) | 300 ± 120 s |
 | `general.quiet_hours` | heures où le bot ne cherche pas | 2 h à 7 h |
+| `pricing.min_net_margin_by_category` | marge minimale propre à une catégorie (boîtiers et refroidissements : aucune, ils servent à monter des PC) | `{case: 0, cooling: 0}` |
 | `general.restart_time` | redémarrage automatique chaque nuit (`"HH:MM"`, `null` pour désactiver), annoncé dans #bot-status | `"04:00"` |
 | `general.max_listing_age_hours` | ignore les annonces plus anciennes | 12 h |
 | `general.include_full_pcs` | notifier aussi les PC complets | `false` |

@@ -30,8 +30,9 @@ RASPBERRY_ACCESSORY = re.compile(
 ACCESSORY = re.compile(
     r"\b(backplate|waterblock|water block|bracket|support gpu|support carte|riser"
     r"|rallonge|boite vide|boite seule|boite uniquement|juste la boite|carton vide|emballage"
-    r"|pate thermique|thermal pad|sticker|coque|housse|dissipateur seul|ventilateur de rechange"
-    r"|fan de rechange|adaptateur|adaptador|adattatore|boitier externe|boitier ssd|ssd case"
+    r"|pate thermique pour|thermal pad|sticker|coque|housse|dissipateur seul"
+    r"|ventilateur de rechange|fan de rechange|adaptateur|adaptador|adattatore|boitier externe"
+    r"|boitier ssd|ssd case"
     r"|enclosure|carcasa|caja vacia|scatola vuota|scatole|dock|ventirad pour"
     r"|ventirad (?:\+ |et )?(?:sa |la )?boite"
     r"|cables? d alimentation|cordon|chargeur|light enhancement kit"
@@ -161,16 +162,41 @@ AIO_COOLING_HINT = re.compile(r"\b(cooler|cooling|liquid|liquide|rgb|argb|cpu|po
 # Taille du radiateur, aussi collée au nom du modèle (« TH420 », « K240 », « 240R »).
 AIO_SIZE = re.compile(r"(?<!\d)(120|140|240|280|360|420)(?!\d)")
 AIO_LCD = re.compile(r"\b(lcd|ecran|display|screen|kraken elite|z53|z63|z73)\b")
+# Ventirad (refroidissement à air du processeur). « Dissipateur » seul désigne aussi celui
+# d'un SSD : il faut alors préciser CPU ou processeur.
+AIR_WORD = re.compile(
+    r"\b(ventirads?|cpu cooler|air cooler|refroidisseur (?:cpu|processeur|a air)"
+    r"|dissipateur (?:cpu|processeur)|cpu kuhler|prozessorkuhler|dissipatore (?:cpu|ad aria)"
+    r"|disipador (?:cpu|por aire))\b")
+# Annonce qui commence par le ventirad (« Ventirad d'origine AMD Ryzen 5 5600X ») : le
+# processeur n'est cité que pour la compatibilité, ce n'est pas lui qui est vendu.
+COOLER_FIRST = re.compile(r"^\W*(?:ventirads?|cpu cooler|refroidisseur|dissipateur|disipador"
+                          r"|dissipatore|kuhler)\b")
+# Autres pièces dans l'annonce d'un ventirad (« CPU » seul fait partie de son nom courant).
+COOLER_WITH_PARTS = re.compile(
+    r"\b(processeur|procesador|processore|carte mere|placa|scheda madre|mainboard|ram"
+    r"|memoire|carte graphique|gpu|i[3579]|ryzen [3579]|xeon|pentium|ddr[2345]|socket)\b")
+AIO_FIRST = re.compile(r"^\W*(?:kit (?:de )?)?(?:water ?cooling|watercool|aio|refroidissement)\b")
+# Kit de fixation ou support vendu seul, même pour un modèle connu.
+MOUNT_FIRST = re.compile(r"^\W*(?:kit de (?:fixation|montage)|fixations?|supports?|brackets?)\b")
+# Ventirads d'origine (fournis avec le processeur) et pièces détachées : trop peu de valeur.
+AIR_NOT = re.compile(
+    r"\b(wraith|stock|d origine|laminar|ventilateurs? seuls?|fan seul|pate thermique seule"
+    r"|support|fixation|bracket|kit de montage|nm am\d)\b")
 # Boîtier PC (les boîtiers externes et coques sont des accessoires, voir ACCESSORY).
 CASE_WORD = re.compile(
     r"\b(boitier|boiter|gehause|chassis|pc case|case pc|tower case|atx case|case atx"
     r"|midi tower|mid tower|mini tower|full tower|caja pc|caja atx|torre pc|case gaming)\b")
 CASE_FIRST = re.compile(r"^\W*(?:boitier|boiter|gehause|chassis|caja|case|torre)\b")
-CASE_NOT = re.compile(r"\bboitier d (?:origine|alimentation)\b")
+CASE_NOT = re.compile(
+    r"\bboitier d (?:origine|alimentation)\b"
+    # Pièces de boîtier ou autre chose qu'un boîtier PC (vus le 13/11/2026).
+    r"|\b(?:i o panel|panneau (?:seul|lateral)|facade seule|tete et pied|pieds? de boitier"
+    r"|ventilateurs? de boitier|filtre a poussiere|jeu|lego|vitre seule|verre seul)\b")
 # Boîtier vendu avec des pièces non reconnues (« Torre PC con placa... ») : pas un boîtier seul.
 CASE_WITH_PARTS = re.compile(
     r"\b(processeur|procesador|processore|cpu|carte mere|placa|scheda madre|mainboard|ram"
-    r"|memoire|carte graphique|gpu|i[3579]|ryzen|xeon|pentium)\b")
+    r"|memoire|carte graphique|gpu|i[3579]|ryzen|xeon|pentium|ddr[2345]|socket)\b")
 # Boîtier sans marque : seulement si l'annonce commence par le boîtier et parle d'un PC.
 CASE_PC_HINT = re.compile(
     r"\b(pc|atx|itx|matx|micro atx|e atx|gamer|gaming|tower|tour|verre|vitre|trempe|rgb|mesh"
@@ -502,6 +528,10 @@ class ComponentCatalog:
                 AIO_SIZE.search(text) or AIO_COOLING_HINT.search(text)):
             words = set()
         if (not words and model_size is None) or COOLER_NOT.search(text):
+            return self.find_air_coolers(text)
+        # « Processeur i7-3820 + Watercooling Kraken » : le lot n'est pas un AIO seul.
+        if not COOLER_FIRST.search(text) and not AIO_FIRST.search(text) \
+                and COOLER_WITH_PARTS.search(text):
             return []
         sizes = cfg["aio_price_by_size"]
         size_match = AIO_SIZE.search(text)
@@ -519,6 +549,43 @@ class ComponentCatalog:
         key = f"aio-{size}" + ("-lcd" if lcd else "") + ("" if brand else "-generic")
         label = f"Watercooling AIO {size} mm" + (" avec écran" if lcd else "")
         return [self._component(Category.COOLING, key, label, price, notes=notes)]
+
+    def find_air_coolers(self, text: str) -> list[Component]:
+        """Ventirad : prix du modèle connu, sinon selon la marque (même catégorie que l'AIO)."""
+        cfg = self.data["air_cooling"]
+        # « NH-L9i », « AK400 » : suffixe accepté après un nom finissant par un chiffre.
+        model = next((m for m in cfg["models"] if re.search(
+            rf"\b{re.escape(m)}{'[a-z]{0,2}' if m[-1].isdigit() else ''}\b", text)), None)
+        brand = next((b for b in cfg["brands"] if re.search(rf"\b{re.escape(b)}\b", text)),
+                     None)
+        # Nom de modèle qui est aussi un mot courant (« Mugen », « Fuma ») : il faut la marque
+        # ou un mot de ventirad (« Jeu PC Engine Mugen Senshi » n'est pas un Scythe Mugen).
+        if model and " " not in model and not any(ch.isdigit() for ch in model) \
+                and not (brand or AIR_WORD.search(text)):
+            model = None
+        if model is None and (not AIR_WORD.search(text) or AIR_NOT.search(text)):
+            return []
+        if MOUNT_FIRST.search(text):
+            return []
+        # « Carte mère + processeur + ventirad » : c'est le reste du lot qui est vendu. Le prix
+        # du lot ne doit pas entrer dans l'historique du ventirad.
+        # « dissipateur pour processeur » : compatibilité, pas un processeur vendu avec.
+        if not COOLER_FIRST.search(text) and COOLER_WITH_PARTS.search(
+                re.sub(r"\bpour (?:les? )?(?:processeurs?|cpu)\b", " ", text)):
+            return []
+        if model:
+            return [self._component(Category.COOLING, f"air-{model.replace(' ', '-')}",
+                                    f"Ventirad {(brand or '').title()} {model.upper()}".replace(
+                                        "  ", " "), cfg["models"][model])]
+        if brand:
+            return [self._component(Category.COOLING, f"air-{brand.replace(' ', '-')}",
+                                    f"Ventirad {brand.title()}", cfg["known_brand"],
+                                    notes=["Modèle de ventirad non reconnu : valeur moyenne de "
+                                           "la marque."])]
+        return [self._component(Category.COOLING, "air-generic", "Ventirad sans marque",
+                                cfg["generic"],
+                                notes=["Ventirad sans marque : vérifie la compatibilité du "
+                                       "socket (AM4, AM5, LGA1700...)."])]
 
     def find_cases(self, text: str) -> list[Component]:
         """Boîtier PC : prix du modèle connu, sinon selon la marque."""
@@ -591,6 +658,10 @@ class ComponentCatalog:
 
         found = {category: detect(text) for category, detect in self.detectors}
         found = {category: comps for category, comps in found.items() if comps}
+        if COOLER_FIRST.search(text) and not BUNDLE_JOINER.search(text):
+            found.pop(Category.CPU, None)
+            if not found:
+                return Classification(None, rejection="ventirad d'origine ou sans valeur")
         platform_parts = found.get(Category.CPU, []) + found.get(Category.MOTHERBOARD, [])
         if Category.RAM not in found and platform_parts:
             # Kit sans "DDR4/DDR5" écrit : le type de RAM se déduit de la plateforme.

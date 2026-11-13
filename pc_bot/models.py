@@ -33,7 +33,7 @@ CATEGORY_LABELS = {
     Category.RAM: "Mémoire vive",
     Category.SSD: "SSD",
     Category.PSU: "Alimentation",
-    Category.COOLING: "Watercooling",
+    Category.COOLING: "Refroidissement",
     Category.CASE: "Boîtier",
     Category.KIT: "Kit / lot",
     Category.PC: "PC complet",

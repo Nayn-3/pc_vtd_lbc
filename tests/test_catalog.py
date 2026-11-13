@@ -311,6 +311,42 @@ def test_ssd_type_is_read_next_to_its_capacity(catalog, title, description, ssd)
     assert ssd in keys(result)
 
 
+@pytest.mark.parametrize("title, key", [
+    ("Noctua NH-U12s SE AM4 + kit Chromax", "cooling:air-nh-u12s"),
+    ("Noctua Nh-l9i + kit NM-AM4-L9aL9i dissipateur thermique pour processeur",
+     "cooling:air-nh-l9"),
+    ("Thermalright Peerless Assassin 120 SE", "cooling:air-peerless-assassin"),
+    ("Ventirad CPU Arctic Freezer 36 sans pâte thermique", "cooling:air-freezer-36"),
+    ("Scythe Mugen 5 Black Edition Rev. C - Dissipatore CPU", "cooling:air-mugen"),
+    ("Deepcool AK400 Digital", "cooling:air-ak400"),
+    ("Ventirad RGB 4 caloducs", "cooling:air-generic"),
+])
+def test_air_coolers_are_recognized(catalog, title, key):
+    result = catalog.classify(title, include_full_pcs=True)
+    assert result.category is Category.COOLING and keys(result) == [key]
+
+
+@pytest.mark.parametrize("title, category", [
+    # Ventirad d'origine : le processeur n'est cité que pour la compatibilité.
+    ("Ventirad d'origine AMD Ryzen 5 5600X", None),
+    ("Jeu Nec pc engine Mugen senshi valis Jap", None),
+    ("kit de fixation(amd /intel )  ventirad pure rock amd", None),
+    ("Kit Upgrade PC – Intel Core i7-7700K + Asus B150 Pro Gaming + Be Quiet! Pure Rock 2", None),
+    ("Processeur Intel i7-3820 + Watercooling NZXT Kraken 120", None),
+    ("Case PC Mid-Tower Cooler Master Elite 334 Nero ATX", Category.CASE),
+    ("Corsair 275R Airflow I/O Panel, Black", None),
+    ("Ventilateur de boîtier PC Antec", None),
+    ("Boitier vide jeu PC lego creator", None),
+    # « + pâte thermique » ne fait pas d'un processeur ou d'une carte un accessoire.
+    ("Processeur AMD Ryzen 5 8400F + pâte thermique Arctic MX-2", Category.CPU),
+    ("Sapphire Pulse Radeon RX 6600 8 Go GDDR6 – entretenue, pâte thermique neuve",
+     Category.GPU),
+    ("Pâte thermique Artic MX-7", None),
+])
+def test_cooler_and_case_false_positives(catalog, title, category):
+    assert catalog.classify(title, include_full_pcs=True).category is category
+
+
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199

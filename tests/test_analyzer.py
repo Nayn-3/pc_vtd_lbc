@@ -221,3 +221,14 @@ def test_seller_publishing_several_cheap_high_end_parts_is_flagged(analyzer, sto
     storage.save_listing(listing("Ryzen 5 5600", 40, uid="d", seller="bob"), "cpu")
     ev = analyzer.evaluate(listing("RTX 3070 Ventus", 150, uid="e", seller="bob"))
     assert not any("SUSPECT" in w for w in ev.warnings)
+
+
+def test_cases_and_coolers_need_a_discount_but_no_resale_margin(analyzer):
+    """Boîtiers et ventirads servent à monter des PC : la marge de revente ne compte pas."""
+    analyzer.pricing = {**analyzer.pricing, "min_net_margin_by_category": {"case": 0,
+                                                                          "cooling": 0}}
+    ev = analyzer.evaluate(listing("Boîtier corsair 5000D", 50))
+    assert ev.is_deal, ev.rejection
+    assert (ev.net_margin or 0) < analyzer.pricing["min_net_margin"]
+    # La remise reste exigée.
+    assert not analyzer.evaluate(listing("Boîtier corsair 5000D", 75, uid="2")).is_deal
