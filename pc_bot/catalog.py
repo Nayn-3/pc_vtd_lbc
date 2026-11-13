@@ -237,6 +237,7 @@ class ComponentCatalog:
             matches = [(m, "rtx", 1, 2) for m in GPU_NVIDIA_BARE.finditer(text)]
         matches += [(m, "rx", 1, 2) for m in GPU_AMD.finditer(text)]
         matches += [(m, "arc", 1, None) for m in GPU_INTEL.finditer(text)]
+        vram_by_key: dict[str, set[int]] = {}
         for match, prefix, number, suffix in matches:
             if _cited_only(text, match):
                 continue
@@ -245,12 +246,15 @@ class ComponentCatalog:
                 key += _suffix(match.group(suffix))
             if key in self.gpus and key not in keys:
                 keys.append(key)
-        vram = {int(v) for v in GPU_VRAM.findall(text)}
+                vram_by_key[key] = _gpu_vram(text, match)
         components = []
         for key in keys:
             notes = []
-            variants = {int(k.rsplit(" ", 1)[1][:-2]): k for k in self.gpus
-                        if k.startswith(key + " ") and k.endswith("gb")}
+            vram = vram_by_key[key]
+            # Seulement « rtx 5060 16gb », pas « rtx 5060 ti 16gb » (une RTX 5060 lue comme
+            # une 5060 Ti 16 Go le 13/11/2026).
+            variants = {int(m.group(1)): k for k in self.gpus
+                        if (m := re.fullmatch(re.escape(key) + r" (\d+)gb", k))}
             matching = [variants[v] for v in vram if v in variants]
             if matching:
                 key = matching[0]
@@ -402,9 +406,21 @@ class ComponentCatalog:
         if not sizes:
             return []
         capacity = max(sizes)
-        sata = "sata" in text.split() or re.search(r"\b(?:870|860) evo\b", text)
-        kind = "nvme" if not sata and (SSD_NVME.search(text) or not SSD_SATA_HINT.search(text)) \
-            else "sata"
+        # Type lu juste après la capacité retenue : « 500 GB M.2-SSD + 250 GB SATA-SSD » est un
+        # NVMe de 500 Go (lu SATA le 13/11/2026 à cause du second disque).
+        label_size = f"{capacity // 1000}" if capacity >= 1000 else f"{capacity}"
+        unit = r"(?:to|tb)" if capacity >= 1000 else r"(?:go|gb)"
+        local = re.search(rf"((?:\S+\s+){{0,3}})\b{label_size}\s*{unit}\b((?:\s+\S+){{0,4}})",
+                          text)
+        nearby = f"{local.group(1)} {local.group(2)}" if local else ""
+        if SSD_SATA_HINT.search(nearby) or re.search(r"\bsata\b", nearby):
+            kind = "sata"
+        elif SSD_NVME.search(nearby):
+            kind = "nvme"
+        else:
+            sata = "sata" in text.split() or re.search(r"\b(?:870|860) evo\b", text)
+            kind = "nvme" if not sata and (SSD_NVME.search(text)
+                                           or not SSD_SATA_HINT.search(text)) else "sata"
         size_label = f"{capacity // 1000} To" if capacity >= 1000 else f"{capacity} Go"
         price = cfg["price_per_tb"][kind] * max(capacity, 500) / 1000
         key = f"{kind}-{capacity}"
@@ -715,6 +731,27 @@ VAGUE_CPUS = (
     (re.compile(r"\bryzen\b(?! ?\d)|\bamd\b(?! ryzen ?\d)"), "ryzen", "AMD Ryzen"),
     (re.compile(r"\bintel\b(?! (?:core )?i?\d)"), "i", "Intel Core"),
 )
+
+
+# Mémoire vive de l'ordinateur (« 16 GB RAM », « 16 Go DDR4 ») : pas celle de la carte.
+SYSTEM_RAM_AFTER = re.compile(r"\s*(?:de\s+)?(?:ram|ddr[345]|memoire|arbeitsspeicher|kingston"
+                              r"|corsair|g skill|crucial)\b")
+GPU_VRAM_WINDOW = 6
+
+
+def _gpu_vram(text: str, match: re.Match[str]) -> set[int]:
+    """Mémoire de la carte graphique : citée juste après le modèle, ou suivie de GDDR/VRAM ;
+    sinon toute taille plausible qui n'est pas celle de la RAM du PC."""
+    after = " ".join(text[match.end():].split()[:GPU_VRAM_WINDOW])
+    near = {int(v) for v in GPU_VRAM.findall(after)}
+    if near:
+        return near
+    tagged = {int(m.group(1)) for m in GPU_VRAM.finditer(text)
+              if re.match(r"\s*(?:de\s+)?(?:gddr|vram)", text[m.end():])}
+    if tagged:
+        return tagged
+    return {int(m.group(1)) for m in GPU_VRAM.finditer(text)
+            if not SYSTEM_RAM_AFTER.match(text[m.end():])}
 
 
 def _ram_speed(text: str, ddr: str) -> int | None:
