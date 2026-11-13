@@ -191,7 +191,7 @@ CASE_FIRST = re.compile(r"^\W*(?:boitier|boiter|gehause|chassis|caja|case|torre)
 CASE_NOT = re.compile(
     r"\bboitier d (?:origine|alimentation)\b"
     # Pièces de boîtier ou autre chose qu'un boîtier PC (vus le 13/11/2026).
-    r"|\b(?:i o panel|panneau (?:seul|lateral)|facade seule|tete et pied|pieds? de boitier"
+    r"|^\W*panneau|\b(?:i o panel|panneau seul|facade seule|tete et pied|pieds? de boitier"
     r"|ventilateurs? de boitier|filtre a poussiere|jeu|lego|vitre seule|verre seul)\b")
 # Boîtier vendu avec des pièces non reconnues (« Torre PC con placa... ») : pas un boîtier seul.
 CASE_WITH_PARTS = re.compile(
@@ -531,7 +531,7 @@ class ComponentCatalog:
             return self.find_air_coolers(text)
         # « Processeur i7-3820 + Watercooling Kraken » : le lot n'est pas un AIO seul.
         if not COOLER_FIRST.search(text) and not AIO_FIRST.search(text) \
-                and COOLER_WITH_PARTS.search(text):
+                and COOLER_WITH_PARTS.search(_without_compatibility(text)):
             return []
         sizes = cfg["aio_price_by_size"]
         size_match = AIO_SIZE.search(text)
@@ -571,7 +571,7 @@ class ComponentCatalog:
         # du lot ne doit pas entrer dans l'historique du ventirad.
         # « dissipateur pour processeur » : compatibilité, pas un processeur vendu avec.
         if not COOLER_FIRST.search(text) and COOLER_WITH_PARTS.search(
-                re.sub(r"\bpour (?:les? )?(?:processeurs?|cpu)\b", " ", text)):
+                _without_compatibility(text)):
             return []
         if model:
             return [self._component(Category.COOLING, f"air-{model.replace(' ', '-')}",
@@ -823,6 +823,11 @@ def _gpu_vram(text: str, match: re.Match[str]) -> set[int]:
         return tagged
     return {int(m.group(1)) for m in GPU_VRAM.finditer(text)
             if not SYSTEM_RAM_AFTER.match(text[m.end():])}
+
+
+def _without_compatibility(text: str) -> str:
+    """Retire « pour processeur » / « pour CPU » : une compatibilité, pas une pièce vendue."""
+    return re.sub(r"\bpour (?:les? )?(?:processeurs?|cpu)\b", " ", text)
 
 
 def _ram_speed(text: str, ddr: str) -> int | None:
