@@ -132,7 +132,8 @@ class Analyzer:
                                     f"(minimum {percent(threshold)})")
             return evaluation
 
-        min_margin = self.pricing.get("min_net_margin", self.pricing.get("min_savings", 0))
+        min_margin = (self.pricing.get("min_net_margin_by_category") or {}).get(
+            category.value, self.pricing.get("min_net_margin", self.pricing.get("min_savings", 0)))
         if (evaluation.net_margin or 0) < min_margin:
             evaluation.rejection = (f"marge nette de {euros(evaluation.net_margin or 0)} trop "
                                     f"faible après frais et port (minimum {euros(min_margin)})")

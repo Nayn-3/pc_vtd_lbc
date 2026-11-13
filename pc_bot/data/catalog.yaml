@@ -356,6 +356,51 @@ cooling:
            montech, thermaltake, gigabyte, aorus, id cooling, enermax, silverstone, phanteks,
            noctua, hyte]
 
+air_cooling:
+  # Ventirads d'occasion (prix du modèle, sinon selon la marque). Estimations du 13/11/2026.
+  # Les ventirads d'origine (AMD Wraith, Intel) valent trop peu : non suivis.
+  known_brand: 12
+  generic: 7
+  brands: [noctua, thermalright, be quiet, arctic, deepcool, cooler master, id cooling,
+           scythe, corsair, nzxt, phanteks, alpenfohn, enermax, cryorig, lian li, montech]
+  models:
+    nh d15 chromax: 60
+    nh d15: 55
+    nh u12a: 45
+    nh u14s: 40
+    nh d12l: 35
+    nh u12s: 30
+    nh l12s: 30
+    nh l9: 20
+    peerless assassin: 25
+    phantom spirit: 28
+    frost commander: 30
+    ps120: 25
+    pa120: 25
+    assassin x: 12
+    dark rock elite: 55
+    dark rock pro: 45
+    dark rock 4: 35
+    dark rock 5: 40
+    dark rock slim: 30
+    shadow rock: 25
+    pure rock: 18
+    freezer 36: 18
+    freezer 34: 15
+    freezer 7: 8
+    assassin iv: 50
+    assassin iii: 40
+    ak620: 30
+    ak500: 25
+    ak400: 18
+    ag400: 12
+    hyper 622: 25
+    hyper 212: 12
+    se 226: 12
+    se 224: 10
+    fuma: 25
+    mugen: 20
+
 case:
   # Boîtier PC d'occasion : prix du modèle s'il est connu, sinon selon la marque.
   # Estimations du 04/11/2026 (environ 50 % du neuf), à affiner avec l'historique.
@@ -364,27 +409,33 @@ case:
   budget_brands: [aerocool, kolink, mars gaming, spirit of gamer, advance, tacens, nox,
                   zalman, xigmatek, bluestork, empire gaming, sharkoon, cougar, inter tech]
   brands:
-    lian li: {o11 dynamic evo: 100, o11 dynamic: 80, o11 vision: 90, o11 air mini: 60,
+    lian li: {o11 dynamic evo: 100, o11 dynamic mini: 65, o11d mini: 65, o11 dynamic: 80,
+              lancool 207: 50, o11 vision: 90, o11 air mini: 60,
               lancool 3: 80, lancool iii: 80, lancool 216: 60, lancool 215: 50, lancool 205: 40,
               lancool ii: 55, lancool 2: 55, a3: 50}
-    fractal: {torrent: 100, north: 80, define 7: 80, meshify 2: 70, ridge: 70, define r6: 60,
+    fractal: {torrent: 100, north xl: 90, north: 80, define 7: 80, meshify 2 compact: 60,
+              meshify 2: 70, pop xl: 55, ridge: 70, define r6: 60,
               meshify c: 45, pop air: 45, focus 2: 35}
-    nzxt: {h9: 110, h7: 70, h6: 70, h710: 50, h5: 50, h510: 35, h500: 30}
+    nzxt: {h9: 110, h1: 80, h7: 70, h6: 70, h710: 50, h700: 45, h5: 50, h510 flow: 40,
+           h510 elite: 50, h510: 35, h500: 30, h440: 30}
     hyte: {y70: 130, y60: 100, y40: 80}
     corsair: {7000d: 120, 6500x: 110, 5000d: 80, 2500x: 60, 4000d: 50, 3500x: 50, 4000x: 50,
-              3000d: 40, 275r: 30}
+              3000d: 40, 275r: 30, 5000x: 90, 680x: 70, 465x: 45, 220t: 35, 110q: 25}
     be quiet: {dark base pro 901: 120, light base 900: 110, dark base 900: 90, dark base 701: 90,
                light base 600: 80, shadow base 800: 80, pure base 501: 55, pure base 500dx: 55,
+               silent base 802: 90, silent base 601: 60, pure base 600: 40,
                pure base 500: 45}
-    phanteks: {nv7: 110, evolv x: 80, nv5: 70, p500a: 55, xt pro: 45, p400a: 35}
-    cooler master: {h500: 50, td500: 45, nr200: 45}
-    montech: {king 95: 80, sky two: 55, air 903: 50, xr: 45}
-    deepcool: {ch560: 45, ch510: 35, cc560: 25, matrexx: 25}
-    asus: {hyperion: 150, ap201: 50}
+    phanteks: {nv7: 110, evolv x: 80, nv5: 70, p500a: 55, xt view: 50, xt pro: 45,
+               g360a: 40, p400a: 35, p300a: 30}
+    cooler master: {h500: 50, td500: 45, nr200: 45, td300: 30, masterbox: 30, q300l: 20}
+    montech: {king 95: 80, sky two: 55, air 903: 50, xr: 45, air 100: 25}
+    deepcool: {ch560: 45, ck560: 40, ch510: 35, ch370: 35, cg560: 35, cc560: 25, matrexx: 25}
+    asus: {hyperion: 150, tuf gt502: 80, gt502: 80, tuf gt501: 60, gt501: 60, ap201: 50,
+           a21: 40}
     rog: {hyperion: 150}
-    thermaltake: {view 71: 70, core p3: 70, ceres: 60}
+    thermaltake: {view 71: 70, core p3: 70, ceres: 60, s100: 35, versa: 15}
     jonsbo: {d41: 45, d31: 40}
-    antec: {c8: 60, flux: 40}
+    antec: {c8: 60, flux: 40, df700: 30}
     msi: {mpg velox: 50, mag forge: 35}
     silverstone: {}
     gigabyte: {}
