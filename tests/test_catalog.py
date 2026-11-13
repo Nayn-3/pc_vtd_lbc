@@ -273,6 +273,18 @@ def test_case_bundles_and_non_cases(catalog):
     assert catalog.classify("RTX 3070 + boitier").category is Category.GPU
 
 
+@pytest.mark.parametrize("title, description, ram", [
+    # PC réel du 13/11/2026 : « Ventus 2X — 12 Go GDDR6X » était lu comme 2 × 12 Go de RAM.
+    ("PC gaming complet", "Intel Core i5-13600KF, MSI GeForce RTX 4070 Ventus 2X — 12 Go "
+     "GDDR6X, 32 Go DDR5 G.Skill 6000 MT/s, SSD NVMe 2 To", "ram:ddr5-32-fast"),
+    ("PC gamer RTX 4070 Ventus 2X 12G i5 13600kf DDR5 32 Go", "", "ram:ddr5-32"),
+    ("PC gamer Ryzen 5 5600 RTX 3070 Gaming 2X 8 Go 2x8 Go DDR4", "", "ram:ddr4-16"),
+])
+def test_gpu_memory_is_not_read_as_ram(catalog, title, description, ram):
+    result = catalog.classify(title, include_full_pcs=True, description=description)
+    assert ram in keys(result)
+
+
 def test_overrides_replace_reference_price():
     catalog = ComponentCatalog.load({"gpu:rtx 3070": 199})
     assert catalog.classify("RTX 3070").components[0].ref_price == 199

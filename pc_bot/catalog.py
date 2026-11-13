@@ -99,6 +99,13 @@ RAM_SERVER = re.compile(r"\b(ecc|rdimm|lrdimm|registered|registred|reg|serveur|s
 RAM_TOTAL = re.compile(r"\b(soit|total|au total)\b")
 STORAGE_SIZES = re.compile(r"\b(?:ssd|nvme|hdd|disque|emmc)\b(?:\s+\S+){0,3}"
                            r"|\b\d+\s*(?:go|gb|to|tb)\s+(?:de\s+)?(?:ssd|nvme|hdd)\b")
+# Mémoire de la carte graphique et nombre de ventilateurs (« MSI RTX 4070 Ventus 2X 12 Go
+# GDDR6X ») : à retirer avant de chercher la RAM, sinon « 2X 12 Go » devient 2 × 12 Go
+# (PC du 13/11/2026 lu avec 24 Go au lieu de 32 Go).
+GPU_MEMORY = re.compile(
+    r"\b\d{1,2}\s*(?:go|gb|g)\s+(?:de\s+)?(?:gddr\d\w*|vram)\b"
+    r"|\b(?:ventus|windforce|eagle|dual|twin|gaming|aero|phantom|ichill|pulse|fighter"
+    r"|challenger|mech)\s+[234]\s*x\b(?:\s*(?:oc|v2))?(?:\s+\d{1,2}\s*(?:go|gb|g)\b)?")
 RAM_STICKS = re.compile(r"\b([2-8])\s*barrettes?\b|\blot de ([2-8])\b")
 RAM_SIZE = re.compile(r"\b(\d{1,3})\s*(?:go|gb)\b")
 RAM_SPEED = re.compile(r"\b(\d{4})\s*mhz\b|\bddr[45]\s*(\d{4})\b|\bpc[45]\s*(\d{4})[a-z]?\b")
@@ -345,7 +352,7 @@ class ComponentCatalog:
         else:
             return []
         cfg = self.data["ram"]
-        text = STORAGE_SIZES.sub(" ", text)
+        text = GPU_MEMORY.sub(" ", STORAGE_SIZES.sub(" ", text))
         kits = [(int(n), int(s)) for n, s in RAM_KIT.findall(text) if int(n) > 1]
         sizes = [n * s for n, s in kits]
         if not sizes:
