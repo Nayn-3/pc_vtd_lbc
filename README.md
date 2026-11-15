@@ -287,33 +287,33 @@ Commandes réservées aux administrateurs (permission « Gérer les salons ») :
 
 | Commande | Effet |
 | --- | --- |
-| `/salons liste` | quel salon reçoit quelle catégorie, et ceux qui sont introuvables |
-| `/salons creer` | crée les salons manquants (le bot doit avoir « Gérer les salons ») |
-| `/salons test` | publie un message de test dans chaque salon |
+| `/channels list` | quel salon reçoit quelle catégorie, et ceux qui sont introuvables |
+| `/channels create` | crée les salons manquants (le bot doit avoir « Gérer les salons ») |
+| `/channels test` | publie un message de test dans chaque salon |
 
 Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 
 | Commande | Effet |
 | --- | --- |
-| `/souhait ajouter modele:rtx 5070 ti prix_max:750` | alerte en message privé pour toute annonce fonctionnelle sous ce prix |
-| `/souhait ajouter modele:raspberry pi 5 prix_max:60` | fonctionne aussi pour les Raspberry Pi 4 et 5 : sans quantité de RAM, toutes les versions sont surveillées (Pi 4 : 2/4/8 Go, Pi 5 : 2/4/8/16 Go) ; « raspberry pi 5 8go » pour une version précise. Les accessoires seuls, Pi 3, 400/500, Zero et Pico sont écartés. Les Raspberry Pi ne génèrent pas d'alertes « bonne affaire », seulement celles de ta liste |
-| `/souhait liste` | voir sa liste |
-| `/souhait retirer modele:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
-| `/souhait test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |
-| `/ignorer lien:<annonce>` | bloque une annonce frauduleuse et son vendeur, et retire leurs prix de l'historique. Si le titre est assez particulier (« Gainward Phantom RTX 4070 Ti Super »), ses republications depuis un autre compte sont aussi bloquées ; un titre banal (« Carte graphique RTX 4070 Ti super ») ne l'est pas, pour ne pas écarter les vendeurs honnêtes |
-| `/prix modele:rtx 3070` | prix de référence et prix observés |
+| `/wishlist add model:rtx 5070 ti max_price:750` | alerte en message privé pour toute annonce fonctionnelle sous ce prix |
+| `/wishlist add model:raspberry pi 5 max_price:60` | fonctionne aussi pour les Raspberry Pi 4 et 5 : sans quantité de RAM, toutes les versions sont surveillées (Pi 4 : 2/4/8 Go, Pi 5 : 2/4/8/16 Go) ; « raspberry pi 5 8go » pour une version précise. Les accessoires seuls, Pi 3, 400/500, Zero et Pico sont écartés. Les Raspberry Pi ne génèrent pas d'alertes « bonne affaire », seulement celles de ta liste |
+| `/wishlist list` | voir sa liste |
+| `/wishlist remove model:rtx 5070 ti` | retirer un modèle (avec autocomplétion) |
+| `/wishlist test` | recevoir une fausse alerte « [TEST] » en message privé pour vérifier que tout fonctionne |
+| `/ignore link:<annonce>` | bloque une annonce frauduleuse et son vendeur, et retire leurs prix de l'historique. Si le titre est assez particulier (« Gainward Phantom RTX 4070 Ti Super »), ses republications depuis un autre compte sont aussi bloquées ; un titre banal (« Carte graphique RTX 4070 Ti super ») ne l'est pas, pour ne pas écarter les vendeurs honnêtes |
+| `/price model:rtx 3070` | prix de référence et prix observés |
 | `/leaderboard` | modèles les plus vus avec médiane, minimum et ventes (catégorie et nombre de lignes en option) |
-| `/statut` | dernière tournée, sources en pause, nombre de souhaits |
-| `/redemarrer` | redémarre le bot à la fin de la tournée en cours, avec un message dans #bot-status (réservé aux membres qui peuvent gérer le serveur) |
+| `/status` | dernière tournée, sources en pause, nombre de souhaits |
+| `/restart` | redémarre le bot à la fin de la tournée en cours, avec un message dans #bot-status (réservé aux membres qui peuvent gérer le serveur) |
 | bouton **✅ Acheté** sous une alerte | ouvre une fenêtre pour saisir le prix payé et ajoute l'article à ton stock |
 | bouton **❌ Pas intéressé** | enregistre ton retour (sert à affiner les alertes) |
-| `/stock liste` | ton stock, le prix payé, depuis combien de jours et la valeur actuelle du marché |
-| `/stock ajouter article:RTX 3070 prix:220` | ajouter un achat fait hors du bot |
-| `/stock vendu article:<n°> prix:300` | enregistrer une revente : affiche la marge réalisée |
-| `/stock bilan jours:30` | achats, ventes, marge réalisée, délai moyen de revente, argent immobilisé |
-| `/stock retirer article:<n°>` | supprimer une erreur de saisie |
+| `/stock list` | ton stock, le prix payé, depuis combien de jours et la valeur actuelle du marché |
+| `/stock add item:RTX 3070 price:220` | ajouter un achat fait hors du bot |
+| `/stock sold item:<n°> price:300` | enregistrer une revente : affiche la marge réalisée |
+| `/stock report days:30` | achats, ventes, marge réalisée, délai moyen de revente, argent immobilisé |
+| `/stock remove item:<n°>` | supprimer une erreur de saisie |
 | `/pc configs` | coût et marge de chaque configuration de la section `builds` (pièces en stock au prix payé) |
-| `/pc rentabilite pieces:ryzen 5 5600, b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold prix_vente:700 frais:60` | chiffrer une configuration à la volée |
+| `/pc profit parts:ryzen 5 5600, b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold sale_price:700 costs:60` | chiffrer une configuration à la volée |
 
 Chaque modèle surveillé ajoute une recherche : 3 souhaits par personne et 8 modèles
 différents au maximum (section `discord` de la configuration). Sur Leboncoin, au-delà
@@ -357,7 +357,7 @@ searches:                       # remplace entièrement la liste des recherches
 
 ### PC complets
 
-Les PC gamer d'occasion sont signalés dans `#pc-complets` (à créer avec `/salons creer`)
+Les PC gamer d'occasion sont signalés dans `#pc-complets` (à créer avec `/channels create`)
 quand leur prix est nettement inférieur à la **valeur de leurs pièces détachées** :
 
 - la **carte graphique et le processeur** doivent être identifiés (dans le titre, ou dans
@@ -398,7 +398,7 @@ utilisées par une config affichent « 🧩 Utile pour ta config … ».
   (`availability_checks_per_cycle`). Celles qui sont vendues ou retirées donnent le **prix
   auquel les modèles partent vraiment** et **en combien de jours** ; dès 3 ventes
   (`pricing.min_sales`), ce prix sert de référence. Visible dans les fiches,
-  `python -m pc_bot prices` et `/prix`.
+  `python -m pc_bot prices` et `/price`.
 - **Voie rapide** : entre deux tournées, les recherches des listes de souhaits sont
   relancées toutes les ~90 s (Leboncoin ~3 min) — `general.watch_fast_lane`.
 - **Surveillance** : message dans le salon par défaut si une source ne renvoie plus rien

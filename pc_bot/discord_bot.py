@@ -1,4 +1,4 @@
-"""Bot Discord : commandes /souhait, /prix, /statut et alertes personnelles en message privé.
+"""Bot Discord : commandes /wishlist, /price, /status et alertes personnelles en message privé.
 
 Le bot tourne dans son propre thread (boucle asyncio) à côté de la boucle de recherche,
 qui lui confie les alertes via ``send_alert``.
@@ -257,7 +257,7 @@ class DiscordBot:
             self._ready.set()
 
     def _register_commands(self) -> None:
-        group = app_commands.Group(name="souhait", description="Ta liste de souhaits")
+        group = app_commands.Group(name="wishlist", description="Ta liste de souhaits")
 
         async def reply(interaction: discord.Interaction, action: Callable[[], str]) -> None:
             try:
@@ -266,24 +266,24 @@ class DiscordBot:
                 message = f"❌ {exc}"
             await interaction.response.send_message(message, ephemeral=True)
 
-        @group.command(name="ajouter", description="Être alerté pour un modèle sous un prix")
-        @app_commands.describe(modele="ex. rtx 5070 ti, ryzen 7 7800x3d, b650",
-                               prix_max="prix maximum en euros")
-        async def ajouter(interaction: discord.Interaction, modele: str,
-                          prix_max: app_commands.Range[int, 1, 10000]) -> None:
+        @group.command(name="add", description="Être alerté pour un modèle sous un prix")
+        @app_commands.describe(model="ex. rtx 5070 ti, ryzen 7 7800x3d, b650",
+                               max_price="prix maximum en euros")
+        async def add(interaction: discord.Interaction, model: str,
+                      max_price: app_commands.Range[int, 1, 10000]) -> None:
             user = interaction.user
             await reply(interaction, lambda: self._service.add(
-                str(user.id), user.display_name, modele, prix_max))
+                str(user.id), user.display_name, model, max_price))
 
-        @group.command(name="liste", description="Voir ta liste de souhaits")
-        async def liste(interaction: discord.Interaction) -> None:
+        @group.command(name="list", description="Voir ta liste de souhaits")
+        async def list_(interaction: discord.Interaction) -> None:
             await reply(interaction, lambda: self._service.describe(str(interaction.user.id)))
 
-        @group.command(name="retirer", description="Retirer un modèle de ta liste")
-        @app_commands.describe(modele="modèle à retirer")
-        async def retirer(interaction: discord.Interaction, modele: str) -> None:
+        @group.command(name="remove", description="Retirer un modèle de ta liste")
+        @app_commands.describe(model="modèle à retirer")
+        async def remove(interaction: discord.Interaction, model: str) -> None:
             await reply(interaction, lambda: self._service.remove(str(interaction.user.id),
-                                                                   modele))
+                                                                   model))
 
         @group.command(name="test", description="Recevoir une alerte de test en message privé")
         async def test(interaction: discord.Interaction) -> None:
@@ -300,8 +300,8 @@ class DiscordBot:
                 message = dm_error_message(exc)
             await interaction.followup.send(message, ephemeral=True)
 
-        @retirer.autocomplete("modele")
-        async def retirer_choices(interaction: discord.Interaction,
+        @remove.autocomplete("model")
+        async def remove_choices(interaction: discord.Interaction,
                                   current: str) -> list[app_commands.Choice[str]]:
             watches = self._service.store.for_owner(str(interaction.user.id))
             return [app_commands.Choice(name=w.query, value=w.query) for w in watches
@@ -313,39 +313,39 @@ class DiscordBot:
         self._register_build_commands()
 
         @self.tree.command(name="leaderboard", description="Modèles les plus vus et leurs prix")
-        @app_commands.describe(categorie="filtrer une catégorie", nombre="nombre de lignes",
+        @app_commands.describe(category="filtrer une catégorie", count="nombre de lignes",
                                public="afficher la réponse à tout le salon")
-        @app_commands.choices(categorie=[
+        @app_commands.choices(category=[
             app_commands.Choice(name=CATEGORY_LABELS[c], value=c.value)
             for c in Category if c not in (Category.KIT, Category.PC)
         ])
         async def leaderboard(interaction: discord.Interaction,
-                         categorie: app_commands.Choice[str] | None = None,
-                         nombre: app_commands.Range[int, 1, 30] = 15,
+                         category: app_commands.Choice[str] | None = None,
+                         count: app_commands.Range[int, 1, 30] = 15,
                          public: bool = False) -> None:
-            text = self._service.market_overview(categorie.value if categorie else None, nombre)
+            text = self._service.market_overview(category.value if category else None, count)
             await interaction.response.send_message(text, ephemeral=not public)
 
-        @self.tree.command(name="ignorer",
+        @self.tree.command(name="ignore",
                            description="Ignorer le vendeur d'une annonce (arnaque, spam)")
-        @app_commands.describe(lien="lien de l'annonce Vinted ou Leboncoin")
-        async def ignorer(interaction: discord.Interaction, lien: str) -> None:
-            await reply(interaction, lambda: self._service.ignore_from_url(lien))
+        @app_commands.describe(link="lien de l'annonce Vinted ou Leboncoin")
+        async def ignore(interaction: discord.Interaction, link: str) -> None:
+            await reply(interaction, lambda: self._service.ignore_from_url(link))
 
-        @self.tree.command(name="prix", description="Prix observés pour un modèle")
-        @app_commands.describe(modele="ex. rtx 3070, ddr4 16go, b550")
-        async def prix(interaction: discord.Interaction, modele: str) -> None:
-            await reply(interaction, lambda: self._service.price_info(modele))
+        @self.tree.command(name="price", description="Prix observés pour un modèle")
+        @app_commands.describe(model="ex. rtx 3070, ddr4 16go, b550")
+        async def price(interaction: discord.Interaction, model: str) -> None:
+            await reply(interaction, lambda: self._service.price_info(model))
 
-        @self.tree.command(name="redemarrer",
+        @self.tree.command(name="restart",
                            description="Redémarrer le bot (à la fin de la tournée en cours)")
         @app_commands.default_permissions(manage_guild=True)
-        async def redemarrer(interaction: discord.Interaction) -> None:
+        async def restart(interaction: discord.Interaction) -> None:
             await interaction.response.send_message(self.request_restart(str(interaction.user)),
                                                     ephemeral=True)
 
-        @self.tree.command(name="statut", description="État du bot de recherche")
-        async def statut(interaction: discord.Interaction) -> None:
+        @self.tree.command(name="status", description="État du bot de recherche")
+        async def status(interaction: discord.Interaction) -> None:
             # Souhaits lus avec la connexion SQLite de ce thread (pas celle de la recherche).
             await reply(interaction, lambda: self.status(self._service.store.all()))
 
@@ -370,16 +370,16 @@ class DiscordBot:
 
     def _register_channel_commands(self, reply: Callable[..., Any]) -> None:
         salons = app_commands.Group(
-            name="salons", description="Salons où le bot publie les alertes",
+            name="channels", description="Salons où le bot publie les alertes",
             default_permissions=discord.Permissions(manage_channels=True),
         )
 
-        @salons.command(name="liste", description="Voir quel salon reçoit quelle catégorie")
-        async def liste(interaction: discord.Interaction) -> None:
+        @salons.command(name="list", description="Voir quel salon reçoit quelle catégorie")
+        async def list_(interaction: discord.Interaction) -> None:
             await reply(interaction, self.describe_channels)
 
-        @salons.command(name="creer", description="Créer les salons manquants")
-        async def creer(interaction: discord.Interaction) -> None:
+        @salons.command(name="create", description="Créer les salons manquants")
+        async def create(interaction: discord.Interaction) -> None:
             await interaction.response.defer(ephemeral=True)
             guild = interaction.guild
             if guild is None:
@@ -441,34 +441,34 @@ class DiscordBot:
         def owner(interaction: discord.Interaction) -> str:
             return str(interaction.user.id)
 
-        @stock.command(name="liste", description="Voir ton stock et sa valeur actuelle")
-        async def liste(interaction: discord.Interaction) -> None:
+        @stock.command(name="list", description="Voir ton stock et sa valeur actuelle")
+        async def list_(interaction: discord.Interaction) -> None:
             await answer(interaction, lambda: self._stock.describe_stock(owner(interaction)))
 
-        @stock.command(name="ajouter", description="Ajouter un achat fait hors du bot")
-        @app_commands.describe(article="ex. RTX 3070 Founders", prix="prix payé, frais compris")
-        async def ajouter(interaction: discord.Interaction, article: str,
-                          prix: app_commands.Range[float, 0.01, 100000.0]) -> None:
+        @stock.command(name="add", description="Ajouter un achat fait hors du bot")
+        @app_commands.describe(item="ex. RTX 3070 Founders", price="prix payé, frais compris")
+        async def add(interaction: discord.Interaction, item: str,
+                      price: app_commands.Range[float, 0.01, 100000.0]) -> None:
             await answer(interaction, lambda: self._stock.add_manual(owner(interaction),
-                                                                     article, prix))
+                                                                     item, price))
 
-        @stock.command(name="vendu", description="Enregistrer la revente d'un article")
-        @app_commands.describe(article="article de ton stock", prix="prix de revente encaissé")
-        async def vendu(interaction: discord.Interaction, article: int,
-                        prix: app_commands.Range[float, 0.0, 100000.0]) -> None:
-            await answer(interaction, lambda: self._stock.sell(owner(interaction), article,
-                                                               prix))
+        @stock.command(name="sold", description="Enregistrer la revente d'un article")
+        @app_commands.describe(item="article de ton stock", price="prix de revente encaissé")
+        async def sold(interaction: discord.Interaction, item: int,
+                       price: app_commands.Range[float, 0.0, 100000.0]) -> None:
+            await answer(interaction, lambda: self._stock.sell(owner(interaction), item,
+                                                               price))
 
-        @stock.command(name="retirer", description="Supprimer un article (erreur de saisie)")
-        @app_commands.describe(article="article à supprimer")
-        async def retirer(interaction: discord.Interaction, article: int) -> None:
-            await answer(interaction, lambda: self._stock.remove(owner(interaction), article))
+        @stock.command(name="remove", description="Supprimer un article (erreur de saisie)")
+        @app_commands.describe(item="article à supprimer")
+        async def remove(interaction: discord.Interaction, item: int) -> None:
+            await answer(interaction, lambda: self._stock.remove(owner(interaction), item))
 
-        @stock.command(name="bilan", description="Achats, ventes et marge réalisée")
-        @app_commands.describe(jours="période en jours (30 par défaut)")
-        async def bilan(interaction: discord.Interaction,
-                        jours: app_commands.Range[int, 1, 3650] = 30) -> None:
-            await answer(interaction, lambda: self._stock.report(owner(interaction), jours))
+        @stock.command(name="report", description="Achats, ventes et marge réalisée")
+        @app_commands.describe(days="période en jours (30 par défaut)")
+        async def report(interaction: discord.Interaction,
+                         days: app_commands.Range[int, 1, 3650] = 30) -> None:
+            await answer(interaction, lambda: self._stock.report(owner(interaction), days))
 
         async def items_choices(interaction: discord.Interaction,
                                 current: str) -> list[app_commands.Choice[int]]:
@@ -476,8 +476,8 @@ class DiscordBot:
             return [app_commands.Choice(name=f"{i.id} · {i.title[:80]}", value=i.id)
                     for i in items if current.lower() in f"{i.id} {i.title}".lower()][:25]
 
-        vendu.autocomplete("article")(items_choices)
-        retirer.autocomplete("article")(items_choices)
+        sold.autocomplete("item")(items_choices)
+        remove.autocomplete("item")(items_choices)
         self.tree.add_command(stock)
 
     def _register_build_commands(self) -> None:
@@ -490,18 +490,18 @@ class DiscordBot:
                                          str(interaction.user.id))
             await interaction.response.send_message(text, ephemeral=True)
 
-        @pc.command(name="rentabilite", description="Chiffrer une configuration à la volée")
-        @app_commands.describe(pieces="pièces séparées par des virgules, ex. ryzen 5 5600, "
-                                      "b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold",
-                               prix_vente="prix de revente visé",
-                               frais="boîtier, ventirad, etc. (total en euros)")
-        async def rentabilite(interaction: discord.Interaction, pieces: str,
-                              prix_vente: app_commands.Range[float, 0.0, 100000.0] | None = None,
-                              frais: app_commands.Range[float, 0.0, 10000.0] = 0.0) -> None:
+        @pc.command(name="profit", description="Chiffrer une configuration à la volée")
+        @app_commands.describe(parts="pièces séparées par des virgules, ex. ryzen 5 5600, "
+                                     "b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold",
+                               sale_price="prix de revente visé",
+                               costs="boîtier, ventirad, etc. (total en euros)")
+        async def profit(interaction: discord.Interaction, parts: str,
+                         sale_price: app_commands.Range[float, 0.0, 100000.0] | None = None,
+                         costs: app_commands.Range[float, 0.0, 10000.0] = 0.0) -> None:
             assert self.planner is not None
             try:
-                build = Build("Config à la volée", parse_parts(pieces), prix_vente,
-                              {"frais divers": frais} if frais else {})
+                build = Build("Config à la volée", parse_parts(parts), sale_price,
+                              {"frais divers": costs} if costs else {})
                 text = self.planner.describe(self.planner.plan(build, str(interaction.user.id)))
             except BuildError as exc:
                 text = f"❌ {exc}"
@@ -593,7 +593,7 @@ class BuyButton(discord.ui.DynamicItem[discord.ui.Button],
         known = _bot_of(interaction)._stock.listing_title_and_price(self.uid)
         if known is None:
             await interaction.response.send_message(
-                "❌ Annonce inconnue du bot : ajoute-la avec /stock ajouter.", ephemeral=True)
+                "❌ Annonce inconnue du bot : ajoute-la avec /stock add.", ephemeral=True)
             return
         await interaction.response.send_modal(PurchaseModal(self.uid, *known))
 
@@ -652,7 +652,7 @@ def discord_enabled(settings: Settings) -> bool:
 
 
 def describe_status(bot: Any, user_watches: list[Watch]) -> str:
-    """Résumé pour /statut. Les souhaits Discord sont fournis par le thread du bot Discord :
+    """Résumé pour /status. Les souhaits Discord sont fournis par le thread du bot Discord :
     la connexion SQLite de la boucle de recherche ne peut pas être utilisée depuis ce thread.
     """
     lines = ["**PC Bot** — sources : " + ", ".join(s.name for s in bot.sources)]

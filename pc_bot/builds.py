@@ -124,7 +124,7 @@ class BuildPlanner:
     def overview(self, builds: list[Build], owner: str | None = None) -> str:
         if not builds:
             return ("Aucune configuration définie : ajoute une section « builds » dans "
-                    "config/config.yaml, ou utilise /pc rentabilite avec une liste de pièces.")
+                    "config/config.yaml, ou utilise /pc profit avec une liste de pièces.")
         blocks = []
         for build in builds:
             try:

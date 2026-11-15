@@ -42,14 +42,14 @@ CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT
 );
--- Titres d'annonces ignorés (/ignorer) : bloque les republications depuis de nouveaux comptes.
+-- Titres d'annonces ignorés (/ignore) : bloque les republications depuis de nouveaux comptes.
 CREATE TABLE IF NOT EXISTS ignored_titles (
     source TEXT NOT NULL,
     title_key TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (source, title_key)
 );
--- Vendeurs ignorés (arnaques signalées avec /ignorer).
+-- Vendeurs ignorés (arnaques signalées avec /ignore).
 CREATE TABLE IF NOT EXISTS ignored_sellers (
     source TEXT NOT NULL,
     seller TEXT NOT NULL,
