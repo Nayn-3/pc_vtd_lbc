@@ -164,7 +164,7 @@ builds:
     extras: {boitier: 60, ventirad: 25}
 
 # Bot Discord (facultatif, jeton DISCORD_BOT_TOKEN dans .env) : chaque membre du serveur
-# gère sa liste avec /souhait ajouter, /souhait liste, /souhait retirer, et reçoit ses
+# gère sa liste avec /wishlist add, /wishlist list, /wishlist remove, et reçoit ses
 # alertes en message privé. Limites pour ne pas multiplier les recherches.
 discord:
   max_watches_per_user: 3

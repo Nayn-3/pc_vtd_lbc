@@ -153,7 +153,7 @@ class InventoryService:
             raise InventoryError("Le prix payé doit être positif.")
         known = self.listing_title_and_price(uid)
         if known is None:
-            raise InventoryError("Annonce inconnue du bot : ajoute-la avec /stock ajouter.")
+            raise InventoryError("Annonce inconnue du bot : ajoute-la avec /stock add.")
         if self.inventory.has_uid(owner, uid):
             raise InventoryError("Cette annonce est déjà dans ton stock.")
         title = known[0]
@@ -181,7 +181,7 @@ class InventoryService:
         items = self.inventory.in_stock(owner)
         if not items:
             return ("Ton stock est vide. Clique sur « ✅ Acheté » sous une alerte, ou utilise "
-                    "/stock ajouter.")
+                    "/stock add.")
         now = datetime.now(UTC)
         lines = ["**Ton stock** — n° · article · prix payé · valeur actuelle"]
         invested = value = 0.0

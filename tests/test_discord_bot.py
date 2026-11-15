@@ -34,7 +34,7 @@ def test_status_text():
 
 
 def test_status_works_from_another_thread(tmp_path):
-    """Régression : /statut levait « SQLite objects created in a thread... »."""
+    """Régression : /status levait « SQLite objects created in a thread... »."""
     import threading
 
     from pc_bot.watches import Watch, WatchStore
@@ -65,10 +65,10 @@ def test_bot_registers_commands(tmp_path, monkeypatch):
     settings.general["database"] = str(tmp_path / "db.sqlite")
     bot = DiscordBot(settings, lambda: "ok")
     names = {command.qualified_name for command in bot.tree.walk_commands()}
-    assert {"souhait ajouter", "souhait liste", "souhait retirer", "souhait test", "prix",
-            "statut", "salons liste", "salons creer", "salons test", "leaderboard",
-            "ignorer", "stock liste", "stock ajouter", "stock vendu", "stock retirer",
-            "stock bilan", "pc configs", "pc rentabilite", "redemarrer"} <= names
+    assert {"wishlist add", "wishlist list", "wishlist remove", "wishlist test", "price",
+            "status", "channels list", "channels create", "channels test", "leaderboard",
+            "ignore", "stock list", "stock add", "stock sold", "stock remove",
+            "stock report", "pc configs", "pc profit", "restart"} <= names
 
 
 def test_alert_buttons_survive_restarts():
@@ -200,7 +200,7 @@ def test_expired_interaction_detected():
         response = SimpleNamespace(status=404, reason="Not Found")
         return discord.NotFound(response, {"code": code, "message": "Unknown interaction"})
 
-    wrapped = app_commands.CommandInvokeError(SimpleNamespace(name="creer"), not_found(10062))
+    wrapped = app_commands.CommandInvokeError(SimpleNamespace(name="create"), not_found(10062))
     assert is_expired_interaction(wrapped)
     assert not is_expired_interaction(not_found(10008))
     assert not is_expired_interaction(ValueError())

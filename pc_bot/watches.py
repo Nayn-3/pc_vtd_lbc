@@ -166,7 +166,7 @@ def listing_uid_from_url(url: str) -> str | None:
 
 
 class WatchService:
-    """Logique des commandes /souhait et /prix, indépendante de Discord."""
+    """Logique des commandes /wishlist et /price, indépendante de Discord."""
 
     def __init__(self, store: WatchStore, catalog: ComponentCatalog, prices: PriceEngine, *,
                  max_per_user: int = 3, max_models: int = 8):
@@ -194,7 +194,7 @@ class WatchService:
         mine = {w.model_key for w in self.store.for_owner(owner)}
         if component.key not in mine and len(mine) >= self.max_per_user:
             raise WatchError(f"Tu as déjà {self.max_per_user} souhaits : retires-en un avec "
-                             "/souhait retirer avant d'en ajouter.")
+                             "/wishlist remove avant d'en ajouter.")
         models = {w.model_key for w in self.store.all()}
         if component.key not in models and len(models) >= self.max_models:
             raise WatchError(f"Le bot surveille déjà {self.max_models} modèles différents "
@@ -214,7 +214,7 @@ class WatchService:
     def describe(self, owner: str) -> str:
         watches = self.store.for_owner(owner)
         if not watches:
-            return "Ta liste est vide. Ajoute un modèle avec /souhait ajouter."
+            return "Ta liste est vide. Ajoute un modèle avec /wishlist add."
         lines = [f"• **{w.query}** jusqu'à {euros(w.max_price)}" for w in watches]
         return "Ta liste de souhaits :\n" + "\n".join(lines)
 
@@ -246,7 +246,7 @@ class WatchService:
         return text
 
     def ignore_from_url(self, url: str) -> str:
-        """Commande /ignorer : blackliste le vendeur d'une annonce et purge ses prix."""
+        """Commande /ignore : blackliste le vendeur d'une annonce et purge ses prix."""
         uid = listing_uid_from_url(url)
         if uid is None:
             raise WatchError("Lien non reconnu : colle le lien complet d'une annonce Vinted ou "
