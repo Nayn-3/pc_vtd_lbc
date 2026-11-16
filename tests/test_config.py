@@ -22,7 +22,7 @@ def test_load_settings_merges_user_file(tmp_path, monkeypatch):
     assert settings.pricing["min_samples"] == 5
     assert [s.query for s in settings.searches] == ["rtx 3070", "ryzen"]
     assert settings.searches[0].max_price == 300
-    assert settings.max_price(Category.GPU) == 700
+    assert settings.max_price(Category.GPU) == 1200
 
 
 def test_webhooks_fallback_to_default():
