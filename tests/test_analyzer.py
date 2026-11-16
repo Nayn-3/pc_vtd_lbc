@@ -32,7 +32,7 @@ def test_history_changes_the_reference(analyzer):
 
 def test_defective_and_over_budget_are_rejected(analyzer):
     assert "défectueux" in analyzer.evaluate(listing("RTX 3080 HS", 50, "artefacts")).rejection
-    assert "budget" in analyzer.evaluate(listing("RTX 4090", 1000)).rejection
+    assert "budget" in analyzer.evaluate(listing("RTX 4090", 1300)).rejection
 
 
 def test_box_only_gpu_is_flagged_not_rejected(analyzer):

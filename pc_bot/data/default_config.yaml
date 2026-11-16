@@ -75,7 +75,8 @@ pricing:
   scam_ratio: 0.15
   # Prix maximum par catégorie ("pas trop cher").
   max_price:
-    gpu: 700
+    # Cartes graphiques jusqu'à la RTX 5080 / RX 7900 XTX (vues à 700 € max avant le 16/11).
+    gpu: 1200
     cpu: 400
     motherboard: 250
     ram: 250
@@ -141,8 +142,8 @@ sources:
       block_cooldown_minutes: 30
       max_cooldown_minutes: 360
     searches:
-      - {query: "rtx", max_price: 700, priority: true}
-      - {query: "radeon rx", max_price: 700}
+      - {query: "rtx", max_price: 1200, priority: true}
+      - {query: "radeon rx", max_price: 1200}
       - {query: "ryzen", max_price: 900}
       - {query: "intel core", max_price: 400}
       - {query: "carte mère", max_price: 900}
@@ -213,9 +214,9 @@ discord:
 # recherches dédiées remises le 04/11/2026 ("pc gaming" sur Vinted ramène surtout des
 # casques et manettes : seulement sur Leboncoin, qui cherche dans le titre).
 searches:
-  - {query: "rtx", max_price: 700}
-  - {query: "radeon rx", max_price: 700}
-  - {query: "carte graphique", max_price: 700}
+  - {query: "rtx", max_price: 1200}
+  - {query: "radeon rx", max_price: 1200}
+  - {query: "carte graphique", max_price: 1200}
   - {query: "ryzen", max_price: 900}
   - {query: "intel core", max_price: 400}
   - {query: "carte mère", max_price: 900}
