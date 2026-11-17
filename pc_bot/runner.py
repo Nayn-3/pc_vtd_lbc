@@ -76,7 +76,8 @@ class Bot:
         self.last_cycle_at: datetime | None = None
         self._blocked: set[str] = set()
         self._cycle = 0
-        self._rotation: dict[str, int] = {}
+        # Crédits de la rotation pondérée, par source puis par recherche.
+        self._rotation: dict[str, dict[str, float]] = {}
         self._fast_tick = 0
         self._fast_rotation = 0
         self.monitor = Monitor(settings.general.get("health") or {}, notifier.status, storage,
@@ -208,7 +209,9 @@ class Bot:
         """Recherches prioritaires + une part des autres, à tour de rôle (searches_per_cycle).
 
         Permet d'interroger souvent un site sensible sans multiplier les requêtes : les
-        recherches les plus rentables passent à chaque tournée, les autres en rotation.
+        recherches les plus rentables passent à chaque tournée, les autres en rotation
+        pondérée (``weight``) : une recherche de poids 3 revient trois fois plus souvent
+        qu'une de poids 1, en restant régulièrement espacée (round-robin pondéré lissé).
         """
         searches = self.searches_for(source)
         per_cycle = source.config.get("searches_per_cycle")
@@ -222,10 +225,16 @@ class Bot:
             priority, others = priority[:max_priority], priority[max_priority:] + others
         if not others:
             return priority
-        start = self._rotation.get(source.name, 0)
-        count = min(per_cycle, len(others))
-        chosen = [others[(start + i) % len(others)] for i in range(count)]
-        self._rotation[source.name] = (start + count) % len(others)
+        credits = self._rotation.setdefault(source.name, {})
+        total = sum(s.weight for s in others)
+        chosen: list[Search] = []
+        for _ in range(min(per_cycle, len(others))):
+            for s in others:
+                credits[s.query] = credits.get(s.query, 0.0) + s.weight
+            # Crédit le plus élevé parmi celles pas encore retenues (premier en cas d'égalité).
+            pick = max((s for s in others if s not in chosen), key=lambda s: credits[s.query])
+            credits[pick.query] -= total
+            chosen.append(pick)
         return priority + chosen
 
     def run_cycle(self) -> CycleStats:

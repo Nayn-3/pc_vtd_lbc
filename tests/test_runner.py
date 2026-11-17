@@ -169,6 +169,25 @@ def test_priority_searches_run_every_cycle_and_others_rotate(make_bot):
     assert rounds == [["rtx", "a", "b"], ["rtx", "c", "a"], ["rtx", "b", "c"]]
 
 
+
+def test_weighted_rotation_runs_heavy_searches_more_often(make_bot):
+    from collections import Counter
+
+    source = FakeSource([])
+    source.config = {"searches_per_cycle": 2, "searches": [
+        {"query": "ddr4", "weight": 3}, {"query": "ryzen", "weight": 3},
+        "ssd", {"query": "boitier", "weight": 0.5}]}
+    bot, _ = make_bot(source)
+    rounds = [[s.query for s in bot.searches_this_cycle(source)] for _ in range(30)]
+    assert all(len(set(r)) == 2 for r in rounds)  # jamais deux fois la même par tournée
+    counts = Counter(q for r in rounds for q in r)
+    # Poids 3 / 3 / 1 / 0,5 sur 60 passages : 24, 24, 8, 4.
+    assert counts == {"ddr4": 24, "ryzen": 24, "ssd": 8, "boitier": 4}
+    # Une recherche de poids 3 n'attend jamais plus de 2 tournées.
+    gaps = [i for i, r in enumerate(rounds) if "ddr4" in r]
+    assert max(b - a for a, b in zip(gaps, gaps[1:], strict=False)) <= 2
+
+
 @pytest.mark.parametrize(("hour", "asleep"), [(1, False), (2, True), (6, True), (7, False)])
 def test_quiet_hours(make_bot, hour, asleep):
     bot, _ = make_bot(FakeSource([]), now=lambda: datetime(2026, 10, 29, hour, 30))

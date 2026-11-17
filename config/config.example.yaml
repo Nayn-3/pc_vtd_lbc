@@ -115,8 +115,9 @@ sources:
     category: null
     # Leboncoin (DataDome) bloque vite : peu de pages par tournée. Les recherches
     # "priority" passent à chaque tournée (~5 min), les autres à tour de rôle
-    # (searches_per_cycle par tournée). Délais plus longs et pauses plus longues si blocage.
-    searches_per_cycle: 2
+    # (searches_per_cycle par tournée), plus ou moins souvent selon leur "weight".
+    # Délais plus longs et pauses plus longues si blocage.
+    searches_per_cycle: 5
     availability_checks_per_cycle: 1
     # Voie rapide des souhaits : une passe sur deux seulement (~3 min) pour limiter les blocages.
     fast_lane_every: 2
@@ -129,15 +130,25 @@ sources:
       max_cooldown_minutes: 360
     searches:
       - {query: "rtx", max_price: 1200, priority: true}
-      - {query: "radeon rx", max_price: 1200}
-      - {query: "ryzen", max_price: 900}
-      - {query: "intel core", max_price: 400}
-      - {query: "carte mère", max_price: 900}
-      - {query: "ddr4", max_price: 250}
-      - {query: "ddr5", max_price: 900}
-      - {query: "alimentation", max_price: 150}
-      - {query: "ssd nvme", max_price: 200}
-      - {query: "pc gamer", max_price: 1500}
+      # weight : fréquence relative dans la rotation (3 = trois fois plus souvent que 1).
+      # Le plus rentable (kits AM4/AM5, CPU, cartes mères, RAM, GPU AMD) passe le plus souvent.
+      - {query: "ryzen", max_price: 900, weight: 3}
+      - {query: "ddr4", max_price: 250, weight: 3}
+      - {query: "kit ryzen", max_price: 900, weight: 3}
+      - {query: "carte mère", max_price: 900, weight: 3}
+      - {query: "radeon rx", max_price: 1200, weight: 3}
+      - {query: "b550", max_price: 900, weight: 3}
+      - {query: "am4", max_price: 900, weight: 2}
+      - {query: "ddr5", max_price: 900, weight: 2}
+      - {query: "intel core", max_price: 400, weight: 2}
+      - {query: "pc gamer", max_price: 1500, weight: 2}
+      - {query: "pc gaming", max_price: 1500, weight: 2}
+      - {query: "ssd nvme", max_price: 200, weight: 2}
+      - {query: "alimentation", max_price: 150, weight: 2}
+      # Peu de marge et peu de concurrence : en retrait.
+      - {query: "watercooling", max_price: 200, weight: 1}
+      - {query: "ventirad", max_price: 100, weight: 1}
+      - {query: "boitier pc", max_price: 250, weight: 1}
 
 # Liste de souhaits (achats pour toi) : toute annonce fonctionnelle du modèle sous le
 # prix maximum est signalée, même si ce n'est pas une affaire pour la revente. Chaque

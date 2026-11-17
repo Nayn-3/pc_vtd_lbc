@@ -22,6 +22,9 @@ class Search:
     max_price: float | None = None
     # Recherche lancée à chaque tournée, même quand la source fait tourner les autres.
     priority: bool = False
+    # Fréquence relative dans la rotation (searches_per_cycle) : 3 passe trois fois plus
+    # souvent que 1. Sans effet sur les recherches prioritaires.
+    weight: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -86,7 +89,8 @@ def read_webhooks(environ: dict[str, str] | os._Environ[str] | None = None) -> d
 def parse_searches(raw: list[Any]) -> list[Search]:
     return [
         Search(query=s["query"], max_price=s.get("max_price"),
-               priority=bool(s.get("priority", False)))
+               priority=bool(s.get("priority", False)),
+               weight=max(float(s.get("weight", 1.0)), 0.1))
         if isinstance(s, dict)
         else Search(query=str(s))
         for s in raw
