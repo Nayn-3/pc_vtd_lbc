@@ -119,8 +119,55 @@ def test_leboncoin_availability():
     assert lbc_availability("7", page({"list_id": 7, "subject": "x", "status": "sold"})) == "sold"
     assert lbc_availability("7", page({"list_id": 7, "subject": "x", "status": "deleted"})) \
         == "gone"
-    assert lbc_availability("7", page(None)) == "gone"
     assert lbc_availability("7", "<html>captcha</html>") is None
+
+
+def lbc_page(page_route, ad, body=""):
+    """Page Leboncoin réduite à sa structure (relevée sur de vraies pages le 24/11/2026)."""
+    import json
+
+    messages = {"transaction-status-sold": {"text": "Article vendu"},
+                "transaction-status-purchase-in-progress":
+                    {"text": "Un achat est en cours sur cet article"},
+                "transaction-status-on-paused": {"text": "Annonce actuellement en pause"}}
+    props = {"messages": messages}
+    if page_route != "/":  # la page d'accueil n'a pas de clé « ad »
+        props["ad"] = ad
+    data = {"page": page_route, "props": {"pageProps": props}}
+    return f'<body>{body}<script id="__NEXT_DATA__">{json.dumps(data)}</script></body>'
+
+
+def test_leboncoin_transaction_banners():
+    ad = {"list_id": 7, "subject": "GTX 1060 White 6 Go", "status": "active"}
+    banner = '<p class="text-body-2 text-neutral">{}</p><h1>GTX 1060 White 6 Go</h1>'
+    assert lbc_availability("7", lbc_page("/ad/[cat]/[id]", ad,
+                                          banner.format("Article vendu"))) == "sold"
+    # Achat en cours : souvent une arnaque qui sera annulée et remise en vente.
+    assert lbc_availability("7", lbc_page("/ad/[cat]/[id]", ad, banner.format(
+        "Un achat est en cours sur cet article"))) == "active"
+    assert lbc_availability("7", lbc_page("/ad/[cat]/[id]", ad, banner.format(
+        "Annonce actuellement en pause"))) == "active"
+    # Sans bandeau, les mêmes phrases restent présentes dans les traductions : pas d'effet.
+    assert lbc_availability("7", lbc_page("/ad/[cat]/[id]", ad)) == "active"
+
+
+def test_leboncoin_missing_ad():
+    # « Annonce introuvable » : route d'annonce, annonce vide.
+    assert lbc_availability("7", lbc_page("/ad/[cat]/[id]", None)) == "gone"
+    # Autre page (accueil après une redirection, page enregistrée en navigation) : inconnu.
+    assert lbc_availability("7", lbc_page("/", None)) is None
+
+
+def test_relisted_sale_counts_once(storage):
+    """Arnaque « vendue », annulée puis remise en vente : une seule vente au plus."""
+    title = "MSI Geforce RTX 3070 Gaming X Trio 8GB"
+    for i in range(3):
+        add_listing(storage, f"leboncoin:{i}", 150, title=title)
+        gone_after(storage, f"leboncoin:{i}", 2, status="sold")
+    add_listing(storage, "leboncoin:9", 300, seller="alice")
+    gone_after(storage, "leboncoin:9", 3, status="sold")
+    since = datetime.now(UTC) - timedelta(days=30)
+    assert sorted(s.price for s in storage.sales_since(GPU.key, since)) == [150, 300]
 
 
 # -- Prix nettoyés des arnaques et des republications --------------------------------------
