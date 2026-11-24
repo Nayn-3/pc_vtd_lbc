@@ -120,7 +120,15 @@ def cmd_backup(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
-    from .restart import RESTARTED_ENV, Restarter, RestartRequested, parse_time, restart_process
+    from .restart import (
+        RESTARTED_ENV,
+        Restarter,
+        RestartRequested,
+        force_restart,
+        parse_time,
+        restart_process,
+    )
+    from .watchdog import Watchdog
 
     if keep_awake():
         logging.info("Mise en veille désactivée tant que le bot tourne.")
@@ -146,6 +154,11 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     if not settings.webhooks:
         logging.warning("Aucun webhook Discord configuré : les affaires seront seulement "
                         "affichées dans la console.")
+    watchdog = Watchdog(settings.general.get("watchdog") or {}, monitor=bot.monitor,
+                        storage=bot.storage, status=bot.notifier.status,
+                        sources=[s.name for s in bot.sources], progress=bot.progress,
+                        is_quiet=bot.is_quiet, is_paused=bot.is_paused,
+                        restart=force_restart, on_wake=bot.touch)
     restart = False
     try:
         if args.command == "once":
@@ -153,10 +166,15 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         else:
             names = ", ".join(s.name for s in bot.sources)
             state = "redémarré" if restarted else "démarré"
+            auto_reason = watchdog.pending_reason() if restarted else None
+            if auto_reason:
+                state = f"redémarré automatiquement après une panne ({auto_reason})"
             next_restart = (f" Prochain redémarrage : {restarter.deadline:%d/%m à %H:%M}."
                             if restarter.deadline else "")
             bot.notifier.status(f"✅ PC Bot {state} ({names}, {len(settings.searches)} "
                                 f"recherches).{next_restart}")
+            bot.watchdog = watchdog
+            watchdog.start()
             bot.run_forever()
     except RestartRequested as exc:
         logging.info("%s", exc.reason)
@@ -166,6 +184,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         logging.info("Arrêt demandé, à bientôt !")
     finally:
+        watchdog.stop()
         if discord_bot:
             discord_bot.stop()
         bot.storage.close()

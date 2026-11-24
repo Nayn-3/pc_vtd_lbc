@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 
@@ -62,7 +62,11 @@ class Listing:
     # Réputation du vendeur : nombre d'avis et note de 0 à 1 (None si inconnue).
     seller_reviews: int | None = None
     seller_rating: float | None = None
+    # Date de création du compte vendeur (« Membre depuis juillet 2022 » sur Leboncoin).
+    seller_since: date | None = None
     description_checked: bool = True
+    # Réputation du vendeur à lire sur la page de l'annonce (Leboncoin) avant de l'alerter.
+    seller_checked: bool = True
     # Annonce retirée, vendue ou masquée (constaté en ouvrant sa page).
     unavailable: bool = False
 

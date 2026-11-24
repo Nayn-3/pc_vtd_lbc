@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Any
 
 from .analyzer import MULTI_PART, Analyzer, euros
 from .builds import BuildPlanner, load_builds
@@ -82,6 +83,27 @@ class Bot:
         self._fast_rotation = 0
         self.monitor = Monitor(settings.general.get("health") or {}, notifier.status, storage,
                                now)
+        # Battement de cœur lu par le chien de garde (thread séparé) : tournée en cours et
+        # heure de la dernière étape terminée.
+        self.busy = False
+        self.last_progress = time.time()
+        self.quiet_pause = False
+        self.watchdog: Any = None
+
+    def touch(self) -> None:
+        self.last_progress = time.time()
+
+    def progress(self) -> tuple[bool, float]:
+        return self.busy, self.last_progress
+
+    def is_paused(self, name: str) -> bool:
+        """Source en pause volontaire après un blocage (déjà signalé sur Discord)."""
+        source = next((s for s in self.sources if s.name == name), None)
+        cooldown = getattr(getattr(source, "client", None), "cooldown_remaining", 0) or 0
+        return name in self._blocked or cooldown > 0
+
+    def is_quiet(self) -> bool:
+        return self.quiet_pause or self.seconds_until_awake() > 0
 
     @property
     def blocked_sources(self) -> set[str]:
@@ -158,12 +180,13 @@ class Bot:
 
         evaluation = self.analyzer.evaluate(listing)
         watchers = self.watchers_for(evaluation)
-        if (evaluation.is_deal or watchers) and not listing.description_checked:
+        if (evaluation.is_deal or watchers) and not (listing.description_checked
+                                                     and listing.seller_checked):
             try:
                 source.enrich(listing)
             except BlockedError as exc:
                 log.info("Description non récupérée : %s", exc)
-            if listing.description_checked or listing.unavailable:
+            if listing.description_checked or listing.seller_checked or listing.unavailable:
                 evaluation = self.analyzer.evaluate(listing)
                 watchers = self.watchers_for(evaluation)
         self.analyzer.record(evaluation)
@@ -241,6 +264,18 @@ class Bot:
         return priority + chosen
 
     def run_cycle(self) -> CycleStats:
+        self.busy = True
+        self.touch()
+        try:
+            stats = self._run_cycle()
+        finally:
+            self.busy = False
+            self.touch()
+        if self.watchdog is not None:
+            self.watchdog.after_cycle(stats.fetched)
+        return stats
+
+    def _run_cycle(self) -> CycleStats:
         stats = CycleStats()
         cycle, self._cycle = self._cycle, self._cycle + 1
         # Une source sensible (Leboncoin) n'est interrogée qu'une tournée sur N.
@@ -251,6 +286,7 @@ class Bot:
             searches = random.sample(source_searches, len(source_searches))
             failures = 0
             for search in searches:
+                self.touch()
                 try:
                     listings = source.search(search)
                 except BlockedError as exc:
@@ -306,6 +342,7 @@ class Bot:
             return 0
         gone = 0
         for uid, url in self.storage.listings_to_check(source.name, limit):
+            self.touch()
             try:
                 status = source.check_availability(uid.split(":", 1)[1], url)
             except BlockedError as exc:
@@ -355,7 +392,11 @@ class Bot:
             pause = self.seconds_until_awake()
             if pause:
                 log.info("Heures creuses : reprise dans %.0f min", pause / 60)
-                self.sleep(pause)
+                self.quiet_pause = True
+                try:
+                    self.sleep(pause)
+                finally:
+                    self.quiet_pause = False
                 self.monitor.reset(names)
             self.run_cycle()
             delay = general["interval_seconds"] + random.uniform(-general["jitter_seconds"],
@@ -382,6 +423,15 @@ class Bot:
 
     def run_watch_cycle(self) -> int:
         """Une passe rapide : seulement les recherches des listes de souhaits."""
+        self.busy = True
+        self.touch()
+        try:
+            return self._run_watch_cycle()
+        finally:
+            self.busy = False
+            self.touch()
+
+    def _run_watch_cycle(self) -> int:
         cfg = self.settings.general.get("watch_fast_lane") or {}
         searches = watch_searches(self.all_watches())
         if not searches:
@@ -432,7 +482,8 @@ def build_bot(settings: Settings) -> Bot:
     storage = Storage(settings.general["database"])
     catalog = ComponentCatalog.load(settings.pricing.get("overrides"))
     prices = PriceEngine(storage, settings.pricing["history_days"], settings.pricing["min_samples"],
-                         settings.pricing.get("min_sales", 3))
+                         settings.pricing.get("min_sales", 3),
+                         settings.pricing.get("recent_days", 14))
     analyzer = Analyzer(catalog, prices, settings.pricing,
                         settings.general.get("include_full_pcs", False))
     analyzer.build_parts = BuildPlanner(catalog, prices).parts_index(load_builds(settings.builds))

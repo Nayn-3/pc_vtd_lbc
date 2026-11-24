@@ -60,41 +60,60 @@ class SellSpeed:
     sales: int
 
 
+# Fenêtre courte utilisée en priorité quand elle contient assez de données : le marché peut
+# bouger vite (+40 % sur les cartes graphiques en six mois en 2026) et une médiane sur 30 jours
+# retarde alors sur le prix réel. Nombre minimum d'annonces / de ventes pour s'y fier.
+RECENT_MIN_SAMPLES, RECENT_MIN_SALES = 8, 5
+
+
 class PriceEngine:
     def __init__(self, storage: Storage, history_days: int = 30, min_samples: int = 5,
-                 min_sales: int = 3):
+                 min_sales: int = 3, recent_days: int | None = 14):
         self.storage = storage
         self.history_days = history_days
         self.min_samples = min_samples
         # Ventes constatées nécessaires avant d'utiliser leur prix comme référence.
         self.min_sales = min_sales
+        self.recent_days = recent_days if recent_days and recent_days < history_days else None
 
-    def _since(self) -> datetime:
-        return datetime.now(UTC) - timedelta(days=self.history_days)
+    def _since(self, days: int | None = None) -> datetime:
+        return datetime.now(UTC) - timedelta(days=days or self.history_days)
 
     def reference(self, component: Component) -> PriceReference:
-        sales = self.storage.sales_since(component.key, self._since())
-        prices = self.storage.prices_since(component.key, self._since())
-        if len(prices) >= self.min_samples:
+        """Prix de référence, du plus fiable au moins fiable : ventes constatées récentes, puis
+        sur toute la fenêtre, puis annonces récentes, puis sur toute la fenêtre, puis le
+        catalogue. Les ventes passent avant les prix demandés, souvent optimistes."""
+        windows = [(self.history_days, self.min_samples, self.min_sales)]
+        if self.recent_days:
+            windows.insert(0, (self.recent_days, max(self.min_samples, RECENT_MIN_SAMPLES),
+                               max(self.min_sales, RECENT_MIN_SALES)))
+        data = [(days, min_samples, min_sales, *self._history(component.key, days, min_samples))
+                for days, min_samples, min_sales in windows]
+        for days, _, min_sales, sales, _ in data:
+            if len(sales) >= min_sales:
+                value, count = robust_median(sales)
+                return PriceReference(round(value, 2),
+                                      f"médiane de {count} ventes constatées sur {days} j",
+                                      count, from_sales=True)
+        for days, min_samples, _, _, prices in data:
+            if len(prices) >= min_samples:
+                value, count = robust_median(prices)
+                return PriceReference(round(value, 2),
+                                      f"médiane de {count} annonces sur {days} j", count)
+        return PriceReference(component.ref_price, "estimation du catalogue", len(data[-1][4]))
+
+    def _history(self, model_key: str, days: int, min_samples: int
+                 ) -> tuple[list[float], list[float]]:
+        """(prix des ventes crédibles, prix demandés) sur ``days`` jours."""
+        since = self._since(days)
+        sales = [s.price for s in self.storage.sales_since(model_key, since)]
+        prices = self.storage.prices_since(model_key, since)
+        if len(prices) >= min_samples:
             # Une « vente » très sous les prix demandés est rarement une vraie vente au prix
             # du marché (arnaque marquée vendue, pièce défectueuse décrite plus loin).
             floor = TRIM_LOW * statistics.median(prices)
-            sales = [s for s in sales if s.price >= floor]
-        if len(sales) >= self.min_sales:
-            value, count = robust_median([s.price for s in sales])
-            return PriceReference(
-                round(value, 2),
-                f"médiane de {count} ventes constatées sur {self.history_days} j",
-                count, from_sales=True,
-            )
-        if len(prices) >= self.min_samples:
-            value, count = robust_median(prices)
-            return PriceReference(
-                round(value, 2),
-                f"médiane de {count} annonces sur {self.history_days} j",
-                count,
-            )
-        return PriceReference(component.ref_price, "estimation du catalogue", len(prices))
+            sales = [price for price in sales if price >= floor]
+        return sales, prices
 
     def sell_speed(self, model_key: str) -> SellSpeed | None:
         """Délai médian entre la publication et la disparition des annonces du modèle."""

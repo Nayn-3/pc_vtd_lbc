@@ -11,7 +11,7 @@ from .catalog import ComponentCatalog
 from .condition import analyze_condition
 from .models import Category, ConditionStatus, Evaluation, Listing
 from .pricing import PriceEngine
-from .text import normalize
+from .text import find_affirmed, normalize
 
 MIN_PRICE = 5
 # Vendeur qui publie en peu de temps plusieurs pièces chères sous le marché : signature d'un
@@ -31,6 +31,20 @@ BOX_WORDS = re.compile(r"\b(boite|boitier d origine|box|scatola|caja|karton|verp
 BOX_ONLY_RATIO = 0.5
 BOX_REJECT_RATIO = 0.3
 # Annonces dont la description indique un échange plutôt qu'une vente.
+# Paiement ou contact hors de la plateforme : la signature des arnaques (pas de protection
+# acheteur). Négations comprises : « pas de virement » ne déclenche rien.
+OFF_PLATFORM = re.compile(
+    r"\bwhats ?app\b|\btelegram\b|\bwestern union\b|\bmandat cash\b|\bmoneygram\b"
+    r"|\bpaypal (?:entre )?(?:amis|proches)\b|\bpaiement (?:par |en )?virement\b"
+    r"|\bvirement (?:bancaire )?(?:uniquement|seulement|obligatoire)\b"
+    r"|\b(?:uniquement|seulement) (?:par |en )?virement\b|\bhors (?:de la )?plateforme\b"
+    r"|\bsans (?:passer par )?(?:le )?paiement securise\b"
+)
+# « Lire la description » dans le titre : un défaut ou une condition (pièces seules, prix
+# par mois…) souvent cachés dans le texte. Avec un gros rabais, c'est presque toujours un piège.
+READ_DESCRIPTION = re.compile(r"\blire (?:la |bien la )?desc(?:ription|riptif)?\b|\blire annonce\b")
+READ_DESCRIPTION_MAX_DISCOUNT = 0.40
+
 EXCHANGE_ONLY = re.compile(
     r"\b(?:echange uniquement|uniquement (?:en |a l )?echange|pas de vente|troc uniquement"
     r"|j echange\b[^.]{0,80}\bcontre)\b"
@@ -51,6 +65,15 @@ def box_only(title: str, price: float, reference: float) -> bool:
     if not match or price >= reference * BOX_ONLY_RATIO:
         return False
     return match.start() == 0 or price < reference * BOX_REJECT_RATIO
+
+
+def account_age_months(listing: Listing, today: datetime | None = None) -> int | None:
+    """Ancienneté du compte vendeur en mois entiers (None si inconnue)."""
+    if listing.seller_since is None:
+        return None
+    today = today or datetime.now(UTC)
+    return ((today.year - listing.seller_since.year) * 12
+            + today.month - listing.seller_since.month)
 
 
 class Analyzer:
@@ -113,6 +136,29 @@ class Analyzer:
                 and evaluation.discount >= max_discount):
             evaluation.rejection = (f"compte sans aucun avis et prix {percent(evaluation.discount)}"
                                     " sous le marché : arnaque probable")
+            evaluation.suspicious = True
+            return evaluation
+        new_months = guard.get("new_account_months")
+        age = account_age_months(listing)
+        if (max_discount is not None and new_months and age is not None and age < new_months
+                and evaluation.discount >= max_discount):
+            evaluation.rejection = (f"compte créé il y a moins de {new_months} mois et prix "
+                                    f"{percent(evaluation.discount)} sous le marché : arnaque "
+                                    "probable")
+            evaluation.suspicious = True
+            return evaluation
+        off_platform = find_affirmed(OFF_PLATFORM, normalize(listing.text))
+        if off_platform:
+            phrase = off_platform.group(0)
+            evaluation.rejection = (f"paiement ou contact hors plateforme (« {phrase} ») : "
+                                    "arnaque probable")
+            evaluation.suspicious = True
+            return evaluation
+        if (READ_DESCRIPTION.search(normalize(listing.title))
+                and evaluation.discount >= READ_DESCRIPTION_MAX_DISCOUNT):
+            evaluation.rejection = ("« lire la description » dans le titre et prix "
+                                    f"{percent(evaluation.discount)} sous le marché : défaut ou "
+                                    "condition cachée probable")
             evaluation.suspicious = True
             return evaluation
         # Même article, même prix, déjà supprimé par la plateforme sous un autre titre ou

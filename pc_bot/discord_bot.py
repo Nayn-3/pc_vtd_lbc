@@ -104,12 +104,13 @@ class DiscordBot:
         database = self.settings.general["database"]
         prices = PriceEngine(Storage(database), self.settings.pricing["history_days"],
                              self.settings.pricing["min_samples"],
-                             self.settings.pricing.get("min_sales", 3))
+                             self.settings.pricing.get("min_sales", 3),
+                             self.settings.pricing.get("recent_days", 14))
         catalog = ComponentCatalog.load(self.settings.pricing.get("overrides"))
         self.analyzer = Analyzer(catalog, prices, self.settings.pricing)
         self.service = WatchService(
             WatchStore(database), catalog, prices,
-            max_per_user=self.settings.discord.get("max_watches_per_user", 3),
+            max_per_user=self.settings.discord.get("max_watches_per_user", 6),
             max_models=self.settings.discord.get("max_watch_models", 8),
         )
         inventory = Inventory(database)

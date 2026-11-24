@@ -54,4 +54,4 @@ def test_discord_settings_from_env(tmp_path, monkeypatch):
     assert settings.discord["token"] == "abc"
     assert settings.discord["guild_id"] == 123
     assert settings.discord["watch_channel_id"] is None
-    assert settings.discord["max_watches_per_user"] == 3
+    assert settings.discord["max_watches_per_user"] == 6

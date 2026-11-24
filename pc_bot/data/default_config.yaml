@@ -23,6 +23,16 @@ general:
     interval_seconds: 90
     jitter_seconds: 20
     max_searches_per_tick: 2
+  # Chien de garde (thread séparé, vérifie chaque minute) : si une tournée reste bloquée ou
+  # qu'une source ne renvoie plus rien (hors pause après blocage), message Discord immédiat
+  # puis redémarrage automatique, qui suffit souvent. Espacés d'1 h au moins, 4 par 24 h au
+  # plus. Repère aussi la mise en veille de l'ordinateur (pas de redémarrage dans ce cas).
+  watchdog:
+    enabled: true
+    stuck_minutes: 20
+    auto_restart: true
+    restart_cooldown_minutes: 60
+    max_restarts_per_day: 4
   # Surveillance : message Discord (salon par défaut) si une source ne renvoie plus rien,
   # et résumé quotidien à l'heure indiquée (null pour le désactiver).
   health:
@@ -37,6 +47,9 @@ general:
 pricing:
   # Fenêtre de l'historique utilisé pour calculer le prix médian d'un modèle.
   history_days: 30
+  # Fenêtre courte prioritaire quand elle a assez de données (8 annonces ou 5 ventes) :
+  # suit un marché qui bouge vite. null pour toujours utiliser history_days.
+  recent_days: 14
   # Nombre minimum d'annonces observées avant de faire confiance à la médiane.
   min_samples: 5
   # Annonces parties (vendues) nécessaires pour utiliser leur prix comme référence.
@@ -71,6 +84,8 @@ pricing:
   # marché (arnaques sur comptes créés pour l'occasion). null pour désactiver.
   scam_guard:
     new_account_max_discount: 0.10
+    # Compte Leboncoin créé il y a moins de N mois (« Membre depuis ») : même règle.
+    new_account_months: 3
   # Sous ce ratio du prix de référence, l'annonce est jugée suspecte (arnaque, boîte vide...).
   scam_ratio: 0.15
   # Prix maximum par catégorie ("pas trop cher").
@@ -189,7 +204,7 @@ builds: []
 # gère sa liste avec /wishlist add, /wishlist list, /wishlist remove, et reçoit ses
 # alertes en message privé. Limites pour ne pas multiplier les recherches.
 discord:
-  max_watches_per_user: 3
+  max_watches_per_user: 6
   max_watch_models: 8
   # Salons où le bot publie les alertes (nom du salon ou identifiant numérique).
   # Pour une nouvelle catégorie, ajoute une ligne "categorie: nom-du-salon".
