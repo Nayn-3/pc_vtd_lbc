@@ -15,68 +15,68 @@ gpu:
   gtx 1080 ti: 150
   rtx 2060: 125
   rtx 2060 super: 165
-  rtx 2070: 140
+  rtx 2070: 180
   rtx 2070 super: 190
   rtx 2080: 185
   rtx 2080 super: 205
-  rtx 2080 ti: 260
+  rtx 2080 ti: 340
   # Variantes de mémoire : la clé sans quantité correspond à la version la plus courante.
-  rtx 3050: 130
-  rtx 3050 6gb: 100
-  rtx 3060: 230
-  rtx 3060 8gb: 170
+  rtx 3050: 160
+  rtx 3050 6gb: 155
+  rtx 3060: 290
+  rtx 3060 8gb: 220
   rtx 3060 ti: 245
   rtx 3070: 305
   rtx 3070 ti: 315
   rtx 3080: 420
-  rtx 3080 ti: 400
-  rtx 3090: 550
+  rtx 3080 ti: 580
+  rtx 3090: 695
   rtx 3090 ti: 650
   rtx 4060: 290
-  rtx 4060 ti: 290
-  rtx 4060 ti 16gb: 360
-  rtx 4070: 400
-  rtx 4070 super: 470
-  rtx 4070 ti: 500
+  rtx 4060 ti: 345
+  rtx 4060 ti 16gb: 575
+  rtx 4070: 500
+  rtx 4070 super: 620
+  rtx 4070 ti: 665
   rtx 4070 ti super: 580
   rtx 4080: 700
   rtx 4080 super: 750
   rtx 4090: 1500
-  rtx 5050: 200
-  rtx 5060: 300
-  rtx 5060 ti: 340
-  rtx 5060 ti 16gb: 450
-  rtx 5070: 450
-  rtx 5070 ti: 650
+  rtx 5050: 350
+  rtx 5060: 400
+  rtx 5060 ti: 500
+  rtx 5060 ti 16gb: 650
+  rtx 5070: 600
+  rtx 5070 ti: 750
   rtx 5080: 900
   rtx 5090: 2000
   # AMD
   rx 5600 xt: 125
-  rx 6400: 70
+  rx 6400: 100
   rx 6500 xt: 85
-  rx 5700: 120
+  rx 5700: 160
   rx 5700 xt: 145
   rx 6600: 195
   rx 6600 xt: 190
   rx 6650 xt: 230
-  rx 6700: 200
-  rx 6700 xt: 250
-  rx 6750 xt: 285
+  rx 6700: 250
+  rx 6700 xt: 320
+  rx 6750 xt: 370
   rx 6800: 360
   rx 6800 xt: 380
   rx 6900 xt: 455
   rx 6950 xt: 430
   rx 7600: 235
   rx 7600 xt: 240
-  rx 7700 xt: 300
-  rx 7800 xt: 380
+  rx 7700 xt: 500
+  rx 7800 xt: 530
   rx 7900 gre: 450
   rx 7900 xt: 550
   rx 7900 xtx: 700
-  rx 9060 xt: 270
-  rx 9060 xt 16gb: 340
-  rx 9070: 450
-  rx 9070 xt: 550
+  rx 9060 xt: 500
+  rx 9060 xt 16gb: 580
+  rx 9070: 725
+  rx 9070 xt: 870
   # Intel
   arc a380: 105
   arc a750: 175
@@ -86,41 +86,41 @@ gpu:
 
 cpu:
   # AMD Ryzen (la plateforme est déduite du numéro : 3000/5000 = AM4, 7000+ = AM5)
-  ryzen 5 3600: 45
-  ryzen 5 3600x: 50
-  ryzen 5 3600xt: 55
-  ryzen 7 3700x: 70
-  ryzen 7 3800x: 75
-  ryzen 9 3900x: 110
+  ryzen 5 3600: 60
+  ryzen 5 3600x: 60
+  ryzen 5 3600xt: 65
+  ryzen 7 3700x: 85
+  ryzen 7 3800x: 90
+  ryzen 9 3900x: 130
   ryzen 9 3900xt: 120
   ryzen 9 3950x: 160
   ryzen 5 4500: 45
-  ryzen 5 5500: 55
-  ryzen 5 5600: 75
-  ryzen 5 5600x: 80
-  ryzen 5 5600g: 80
+  ryzen 5 5500: 80
+  ryzen 5 5600: 110
+  ryzen 5 5600x: 120
+  ryzen 5 5600g: 105
   ryzen 5 5600gt: 85
-  ryzen 5 5600xt: 90
+  ryzen 5 5600xt: 140
   ryzen 5 5500gt: 70
-  ryzen 5 5500x3d: 130
+  ryzen 5 5500x3d: 200
   ryzen 5 5600x3d: 160
   ryzen 7 5700: 90
-  ryzen 7 5700g: 100
-  ryzen 7 5700x: 100
-  ryzen 7 5700x3d: 150
-  ryzen 7 5800x: 115
-  ryzen 7 5800x3d: 200
+  ryzen 7 5700g: 150
+  ryzen 7 5700x: 150
+  ryzen 7 5700x3d: 300
+  ryzen 7 5800x: 155
+  ryzen 7 5800x3d: 310
   ryzen 7 5800xt: 130
   ryzen 9 5900xt: 200
-  ryzen 9 5900x: 160
-  ryzen 9 5950x: 230
-  ryzen 5 7500f: 110
+  ryzen 9 5900x: 200
+  ryzen 9 5950x: 300
+  ryzen 5 7500f: 80
   ryzen 5 7600: 130
   ryzen 5 7600x: 120
-  ryzen 7 7700: 180
+  ryzen 7 7700: 140
   ryzen 7 7700x: 185
   ryzen 5 7600x3d: 260
-  ryzen 7 7800x3d: 300
+  ryzen 7 7800x3d: 240
   ryzen 9 7900: 230
   ryzen 9 7900x: 240
   ryzen 9 7900x3d: 280
@@ -129,27 +129,27 @@ cpu:
   ryzen 5 8400f: 95
   ryzen 5 8500g: 100
   ryzen 5 8600g: 140
-  ryzen 7 8700f: 160
+  ryzen 7 8700f: 125
   ryzen 7 8700g: 190
   ryzen 5 9600: 170
-  ryzen 5 9600x: 180
-  ryzen 7 9700x: 230
-  ryzen 7 9800x3d: 420
+  ryzen 5 9600x: 120
+  ryzen 7 9700x: 180
+  ryzen 7 9800x3d: 325
   ryzen 9 9900x: 300
   ryzen 9 9900x3d: 400
   ryzen 9 9950x: 420
   ryzen 9 9950x3d: 550
   # Intel Core 10e à 14e génération
   i3 10100f: 35
-  i5 10400: 60
+  i5 10400: 50
   i5 10400f: 55
   i5 10500: 55
   i5 10600: 65
   i5 10600k: 75
   i5 10600kf: 70
-  i7 10700: 95
-  i7 10700f: 90
-  i7 10700k: 105
+  i7 10700: 120
+  i7 10700f: 125
+  i7 10700k: 125
   i7 10700kf: 100
   i9 10850k: 170
   i9 10900: 140
@@ -158,7 +158,7 @@ cpu:
   i9 10900kf: 145
   i9 10910: 140
   i5 11400: 70
-  i5 11400f: 65
+  i5 11400f: 85
   i5 11600k: 85
   i5 11600kf: 80
   i7 11700: 105
@@ -169,13 +169,13 @@ cpu:
   i9 11900k: 140
   i9 11900kf: 135
   i3 12100f: 60
-  i5 12400: 95
+  i5 12400: 110
   i5 12400f: 85
   i5 12600k: 120
-  i5 12600kf: 115
+  i5 12600kf: 140
   i7 12700: 150
   i7 12700f: 145
-  i7 12700k: 165
+  i7 12700k: 200
   i7 12700kf: 160
   i9 12900k: 280
   i9 12900kf: 225
@@ -270,8 +270,8 @@ full_pc:
 ram:
   # Prix au Go, capacité minimale retenue.
   price_per_gb:
-    ddr4: 4.5
-    ddr5: 8.5
+    ddr4: 5
+    ddr5: 12.5
   min_capacity_gb: 16
   max_capacity_gb: 128
   # Barrettes de moins de 8 Go ou plus de 4 barrettes : rejetées (peu d'emplacements).
@@ -291,13 +291,13 @@ ram:
 ssd:
   # Prix au To (NVMe vs SATA), capacité minimale retenue.
   price_per_tb:
-    nvme: 85
-    sata: 70
+    nvme: 110
+    sata: 90
   min_capacity_gb: 480
   max_capacity_gb: 8000
   # Génération PCIe des SSD NVMe : prix multiplié et historique séparé quand elle est connue
   # (écrite dans le titre, ou déduite du modèle). Testées de la plus récente à la plus ancienne.
-  generation_multiplier: {3: 0.75, 4: 1.0, 5: 1.4}
+  generation_multiplier: {3: 0.85, 4: 1.0, 5: 1.4}
   generation_models:
     5: [t700, t705, mp700, firecuda 540, sn8100, 9100 pro]
     4: [980 pro, 990 pro, 990 evo, sn770, sn850, sn850x, sn580, p3 plus, p5 plus, t500, kc3000,

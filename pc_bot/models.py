@@ -152,6 +152,8 @@ class Evaluation:
     warnings: list[str] = field(default_factory=list)
     # Composant seul, fonctionnel et sans signe d'arnaque : éligible aux listes de souhaits.
     watchable: bool = False
+    # Arnaque probable (prix trop bas, compte neuf, série republiée…) : prix non mémorisé.
+    suspicious: bool = False
     # Fiche destinée à une liste de souhaits (copie de l'évaluation, motifs dédiés).
     watch: bool = False
     # Nombre d'alertes envoyées aux listes de souhaits pour cette annonce.

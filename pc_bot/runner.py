@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .analyzer import Analyzer, euros
+from .analyzer import MULTI_PART, Analyzer, euros
 from .builds import BuildPlanner, load_builds
 from .catalog import ComponentCatalog
 from .config import Search, Settings, parse_searches
@@ -168,7 +168,10 @@ class Bot:
                 watchers = self.watchers_for(evaluation)
         self.analyzer.record(evaluation)
         category = evaluation.classification.category
-        self.storage.save_listing(listing, category.value if category else None)
+        components = evaluation.classification.components
+        model_key = (components[0].key if category and category not in MULTI_PART and components
+                     else None)
+        self.storage.save_listing(listing, category.value if category else None, model_key)
 
         if not evaluation.is_deal and not watchers:
             log.debug("Ignorée %s « %s » : %s", listing.uid, listing.title, evaluation.rejection)

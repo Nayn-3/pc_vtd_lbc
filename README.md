@@ -57,7 +57,12 @@ analyse chaque nouvelle annonce :
      base SQLite locale ;
    - dès qu'il a vu au moins 5 annonces d'un même modèle sur les 30 derniers jours, la
      référence devient la **médiane de ces prix**, donc le vrai marché ;
-   - avant cela, il utilise le prix estimé du catalogue.
+   - cette médiane est **nettoyée** : une annonce republiée (même titre particulier ou
+     même vendeur) ne compte qu'une fois, une annonce Vinted supprimée en moins de 7 jours
+     sans être vendue (arnaque retirée par la modération) ne compte pas, et les prix à
+     moins de 55 % ou plus du double de la médiane sont écartés ;
+   - avant cela, il utilise le prix estimé du catalogue (recalé sur les prix observés de
+     novembre 2026, pendant la flambée de la mémoire).
 4. **Décision** : l'annonce est une bonne affaire si son prix est au moins **20 % sous la
    référence**, sous le budget maximum de sa catégorie, et pas anormalement bas (moins de
    15 % de la référence, souvent une arnaque).
@@ -397,13 +402,21 @@ utilisées par une config affichent « 🧩 Utile pour ta config … ».
 - **Ventes constatées** : à chaque tournée, le bot revérifie quelques annonces déjà vues
   (`availability_checks_per_cycle`). Celles qui sont vendues ou retirées donnent le **prix
   auquel les modèles partent vraiment** et **en combien de jours** ; dès 3 ventes
-  (`pricing.min_sales`), ce prix sert de référence. Visible dans les fiches,
+  (`pricing.min_sales`), ce prix sert de référence. Une « vente » à moins de 55 % des prix
+  demandés n'est pas crédible (arnaque marquée vendue, pièce défectueuse) et ne compte pas.
+  Sur Leboncoin, le bot ne sait pas encore distinguer une vente d'une suppression : toutes
+  les annonces parties y sont comptées « retirées ». Visible dans les fiches,
   `python -m pc_bot prices` et `/price`.
 - **Voie rapide** : entre deux tournées, les recherches des listes de souhaits sont
   relancées toutes les ~90 s (Leboncoin ~3 min) — `general.watch_fast_lane`.
 - **Surveillance** : message dans le salon par défaut si une source ne renvoie plus rien
   depuis 30 min, puis quand elle repart ; **résumé quotidien** à 21 h (affaires du jour,
   ventes, blocages, modèles qui partent le plus vite) — `general.health`.
+
+Arnaques en série : sur Vinted, une annonce au même prix qu'un article du même modèle
+supprimé peu avant par la plateforme (souvent la même fausse annonce republiée depuis un
+nouveau compte, sous un titre un peu différent) est écartée, sans alerte ni prix mémorisé.
+Un titre citant une carte graphique **et** un processeur est un lot, pas une carte seule.
 
 Après une mise à jour qui change la reconnaissance des modèles, lance
 `python -m pc_bot clean-history` pour rattacher l'historique aux nouvelles clés.

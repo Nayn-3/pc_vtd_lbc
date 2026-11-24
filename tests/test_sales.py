@@ -121,3 +121,96 @@ def test_leboncoin_availability():
         == "gone"
     assert lbc_availability("7", page(None)) == "gone"
     assert lbc_availability("7", "<html>captcha</html>") is None
+
+
+# -- Prix nettoyés des arnaques et des republications --------------------------------------
+
+def gone_after(storage, uid, days, status="gone"):
+    """L'annonce est partie ``days`` jours après sa première apparition."""
+    storage.mark_checked(uid, status)
+    first = storage.conn.execute("SELECT first_seen FROM listings WHERE uid = ?",
+                                 (uid,)).fetchone()[0]
+    when = (datetime.fromisoformat(first) + timedelta(days=days)).isoformat()
+    storage.conn.execute("UPDATE listings SET gone_at = ? WHERE uid = ?", (when, uid))
+
+
+def add_listing(storage, uid, price, title="RTX 3070", seller=None, model=GPU.key, days_ago=8):
+    source, item_id = uid.split(":")
+    storage.save_listing(Listing(source, item_id, title, price, f"https://x/{uid}",
+                                 seller=seller), "gpu", model)
+    storage.record_price(uid, model, price)
+    age(storage, uid, days_ago)
+
+
+def prices(storage):
+    return sorted(storage.prices_since(GPU.key, datetime.now(UTC) - timedelta(days=30)))
+
+
+def test_quickly_removed_vinted_listings_do_not_count(storage):
+    """Arnaques supprimées par Vinted en quelques jours : leur prix n'est pas le marché."""
+    add_listing(storage, "vinted:1", 300)
+    add_listing(storage, "vinted:2", 150)
+    gone_after(storage, "vinted:2", 2)
+    add_listing(storage, "vinted:3", 290)
+    gone_after(storage, "vinted:3", 2, status="sold")  # vendue : compte
+    add_listing(storage, "vinted:4", 280)
+    gone_after(storage, "vinted:4", 20)  # retirée longtemps après : prix crédible
+    # Leboncoin ne distingue pas vente et suppression : une disparition rapide compte.
+    add_listing(storage, "leboncoin:5", 270)
+    gone_after(storage, "leboncoin:5", 1)
+    assert prices(storage) == [270, 280, 290, 300]
+
+
+def test_reposts_count_once(storage):
+    title = "MSI Geforce RTX 3070 Ventus 2x OC 8GB"
+    for i in range(5):  # la même annonce republiée cinq fois
+        add_listing(storage, f"leboncoin:{i}", 320, title=title)
+    add_listing(storage, "leboncoin:10", 300, seller="bob")
+    add_listing(storage, "leboncoin:11", 290, seller="bob")  # même vendeur, autre annonce
+    # Titre banal : deux vendeurs différents peuvent l'écrire, chacun compte.
+    add_listing(storage, "vinted:20", 280)
+    add_listing(storage, "vinted:21", 280)
+    # Le vendeur « bob » ne compte qu'une fois, à son prix le plus récent.
+    assert prices(storage) == [280, 280, 290, 320]
+
+
+def test_reference_ignores_outliers_and_implausible_sales(storage):
+    engine = PriceEngine(storage, min_samples=3, min_sales=3)
+    for i, price in enumerate([300, 310, 320, 330, 340, 900]):
+        add_listing(storage, f"leboncoin:{i}", price, seller=f"s{i}")
+    ref = engine.reference(GPU)
+    assert ref.value == 320  # 900 € écarté (plus du double de la médiane)
+    assert ref.samples == 5
+    # Trois « ventes » à 100 € : bien trop sous les prix demandés pour être crédibles.
+    for i in range(3):
+        add_listing(storage, f"vinted:{i}", 100)
+        gone_after(storage, f"vinted:{i}", 3, status="sold")
+    assert engine.reference(GPU).value == 320
+    assert not engine.reference(GPU).from_sales
+
+
+def test_removed_twins(storage):
+    """La même fausse annonce, remise en ligne après chaque suppression."""
+    add_listing(storage, "vinted:1", 639, title="MSI RTX 3070 Gaming Trio")
+    gone_after(storage, "vinted:1", 2)
+    add_listing(storage, "vinted:2", 450)
+    gone_after(storage, "vinted:2", 2)  # autre prix : sans rapport
+    add_listing(storage, "vinted:3", 639, title="MSI RTX 3070 Gaming Trio OC")  # encore en ligne
+    new = Listing("vinted", "9", "MSI Nvidia Geforce RTX 3070 Gaming Trio", 639, "https://x")
+    assert storage.removed_twins(new, GPU.key) == 1
+    assert storage.removed_twins(new, "gpu:rtx 3080") == 0
+    lbc = Listing("leboncoin", "9", "MSI RTX 3070 Gaming Trio", 639, "https://x")
+    assert storage.removed_twins(lbc, GPU.key) == 0
+
+
+def test_model_key_is_backfilled_for_old_listings(tmp_path):
+    path = tmp_path / "db.sqlite"
+    storage = Storage(path)
+    storage.save_listing(Listing("vinted", "1", "RTX 3070", 300, "https://x"), "gpu")
+    storage.record_price("vinted:1", GPU.key, 300)
+    storage.conn.execute("UPDATE listings SET model_key = NULL")
+    storage.conn.commit()
+    storage.close()
+    storage = Storage(path)
+    assert storage.conn.execute("SELECT model_key FROM listings").fetchone()[0] == GPU.key
+    storage.close()

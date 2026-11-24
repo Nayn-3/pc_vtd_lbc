@@ -118,6 +118,13 @@ def test_kit_detection(catalog):
     assert combo.category is Category.KIT
 
 
+
+def test_gpu_with_cpu_is_a_lot(catalog):
+    """Vu sur Vinted : compté à tort comme une RTX 5070 seule à 800 €."""
+    result = catalog.classify("RTX 5070 + Ryzen 7 7800X3D + alimentatore")
+    assert result.category is Category.KIT
+    assert keys(result) == ["gpu:rtx 5070", "cpu:ryzen 7 7800x3d"]
+
 def test_cited_compatibility_is_not_a_kit(catalog):
     result = catalog.classify("Ryzen 5 5600X compatible B450 B550")
     assert result.category is Category.CPU

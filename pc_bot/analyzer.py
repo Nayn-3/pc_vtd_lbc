@@ -97,11 +97,13 @@ class Analyzer:
 
         if listing.price < reference.value * self.pricing["scam_ratio"]:
             evaluation.rejection = "prix anormalement bas (arnaque ou annonce trompeuse probable)"
+            evaluation.suspicious = True
             return evaluation
         if category not in MULTI_PART and box_only(normalize(listing.title), listing.price,
                                                    reference.value):
             evaluation.rejection = ("probablement la boîte seule (prix très bas, « boîte » "
                                     "dans le titre)")
+            evaluation.suspicious = True
             return evaluation
         # Compte sans aucun avis qui vend nettement sous le marché : signature des arnaques
         # (comptes créés pour l'occasion). Ne s'applique qu'une fois la réputation connue.
@@ -111,7 +113,18 @@ class Analyzer:
                 and evaluation.discount >= max_discount):
             evaluation.rejection = (f"compte sans aucun avis et prix {percent(evaluation.discount)}"
                                     " sous le marché : arnaque probable")
+            evaluation.suspicious = True
             return evaluation
+        # Même article, même prix, déjà supprimé par la plateforme sous un autre titre ou
+        # compte : arnaque republiée en série (vu sur Vinted, une « RTX 5070 Ti » à 639 €
+        # remise en ligne dix fois en deux semaines).
+        if category not in MULTI_PART:
+            twins = self.prices.storage.removed_twins(listing, components[0].key)
+            if twins:
+                evaluation.rejection = (f"même article au même prix déjà supprimé {twins} fois "
+                                        "par la plateforme : arnaque republiée probable")
+                evaluation.suspicious = True
+                return evaluation
         evaluation.watchable = (category not in MULTI_PART
                                 and condition.status is ConditionStatus.OK)
 
@@ -292,7 +305,7 @@ class Analyzer:
         """Mémorise le prix d'une annonce fonctionnelle d'un composant unique."""
         classification = evaluation.classification
         if (classification.category is None or classification.category in MULTI_PART
-                or evaluation.condition is None
+                or evaluation.suspicious or evaluation.condition is None
                 or evaluation.condition.status is not ConditionStatus.OK):
             return
         self.prices.record(evaluation.listing.uid, classification.components[0],
