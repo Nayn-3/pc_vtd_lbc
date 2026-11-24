@@ -1,8 +1,10 @@
 name: CI
 
-# Dépôt privé : les minutes macOS comptent 10 fois et Windows 2 fois dans le quota gratuit.
-# La CI tourne donc sur main et les pull requests seulement, avec toutes les versions de
-# Python sous Linux et une seule version sous macOS et Windows.
+# Dépôt privé : les minutes Windows comptent 2 fois dans le quota gratuit. La CI tourne donc
+# sur main et les pull requests seulement, avec toutes les versions de Python sous Linux et une
+# seule sous Windows. Pas de macOS : GitHub manque souvent de machines macOS (job jamais
+# démarré, « not acquired by Runner », novembre 2026), leurs minutes comptent 10 fois, et le
+# bot tourne déjà sur un Mac où les tests sont lancés à chaque modification.
 on:
   push:
     branches: [main]
@@ -32,8 +34,6 @@ jobs:
         os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13"]
         include:
-          - os: macos-latest
-            python-version: "3.13"
           - os: windows-latest
             python-version: "3.13"
     steps:
