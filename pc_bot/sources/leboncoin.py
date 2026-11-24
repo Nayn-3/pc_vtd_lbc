@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import datetime
 from typing import Any
@@ -130,13 +131,31 @@ def extract_ads_from_html(page: str) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+# Bandeau d'état affiché sur l'annonce (texte rendu entre deux balises ; les mêmes phrases
+# figurent aussi dans les traductions de la page, entre guillemets, d'où le « > » exigé).
+TRANSACTION_BANNERS = (
+    (re.compile(r">\s*Article vendu\s*<"), "sold"),
+    # Achat en cours : pas encore une vente. Les arnaques passent souvent par cet état (prix
+    # attirant), puis le vendeur annule pour demander un virement et l'annonce revient.
+    (re.compile(r">\s*Un achat est en cours sur cet article\s*<"), "active"),
+    (re.compile(r">\s*Annonce actuellement en pause\s*<"), "active"),
+)
+AD_PAGE = "/ad/[cat]/[id]"
+
+
 def availability_from_page(listing_id: str, page: str) -> str | None:
+    for pattern, status in TRANSACTION_BANNERS:
+        if pattern.search(page):
+            return status
     data = next_data(page)
     if data is None:
         return None  # page inattendue : on ne conclut rien
     ad = next((d for d in walk_dicts(data) if str(d.get("list_id")) == listing_id), None)
     if ad is None:
-        return "gone"  # l'annonce n'existe plus (redirection vers une recherche)
+        props = data.get("props", {}).get("pageProps", {})
+        if data.get("page") == AD_PAGE or props.get("ad", "absent") is None:
+            return "gone"  # « Annonce introuvable » : page d'annonce sans annonce
+        return None  # autre page (accueil, captcha…) : on ne conclut rien
     status = str(ad.get("status") or "active").lower()
     if status == "active":
         return "active"

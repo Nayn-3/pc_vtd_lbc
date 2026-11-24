@@ -102,6 +102,21 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _already_counted(seen: set[tuple[str, str, str]], source: str, title: str | None,
+                     seller: str | None) -> bool:
+    """Vrai si une annonce au même titre particulier, ou du même vendeur, a déjà été comptée
+    (republication) ; sinon la mémorise et renvoie faux."""
+    keys = []
+    if title and is_distinctive_title(title):
+        keys.append((source, "title", normalize(title)))
+    if seller:
+        keys.append((source, "seller", seller))
+    if any(key in seen for key in keys):
+        return True
+    seen.update(keys)
+    return False
+
+
 def _fast_removal(source: str, first_seen: str | None, gone_at: str | None,
                   gone_status: str | None) -> bool:
     """Annonce supprimée (pas vendue) peu après sa publication, sur un site qui distingue
@@ -210,14 +225,8 @@ class Storage:
                 continue
             if _fast_removal(source, first_seen, gone_at, gone_status):
                 continue
-            keys = []
-            if title and is_distinctive_title(title):
-                keys.append((source, "title", normalize(title)))
-            if seller:
-                keys.append((source, "seller", seller))
-            if any(key in seen for key in keys):
+            if _already_counted(seen, source, title, seller):
                 continue
-            seen.update(keys)
             prices.append(price)
         return prices
 
@@ -397,14 +406,22 @@ class Storage:
     # retirée par la plateforme) n'est pas une vente.
 
     def sales_since(self, model_key: str, since: datetime) -> list[Sale]:
+        """Ventes constatées. Une même annonce remise en vente (même titre particulier ou
+        même vendeur) ne compte qu'une fois : une arnaque « vendue », annulée puis republiée
+        ne doit pas tirer la médiane vers son prix d'appât."""
         rows = self.conn.execute(
-            """SELECT l.price, COALESCE(l.published_at, l.first_seen), l.gone_at
+            """SELECT l.price, COALESCE(l.published_at, l.first_seen), l.gone_at, l.source,
+                      l.title, l.seller
                FROM price_observations o JOIN listings l ON l.uid = o.uid
-               WHERE o.model_key = ? AND l.gone_at >= ? AND l.gone_status = 'sold'""",
+               WHERE o.model_key = ? AND l.gone_at >= ? AND l.gone_status = 'sold'
+               ORDER BY l.gone_at DESC""",
             (model_key, since.isoformat()),
         )
         sales = []
-        for price, start, end in rows:
+        seen: set[tuple[str, str, str]] = set()
+        for price, start, end, source, title, seller in rows:
+            if _already_counted(seen, source, title, seller):
+                continue
             days = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
             sales.append(Sale(price, max(0.0, days / 86400)))
         return sales

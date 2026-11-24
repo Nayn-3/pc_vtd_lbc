@@ -404,8 +404,10 @@ utilisées par une config affichent « 🧩 Utile pour ta config … ».
   auquel les modèles partent vraiment** et **en combien de jours** ; dès 3 ventes
   (`pricing.min_sales`), ce prix sert de référence. Une « vente » à moins de 55 % des prix
   demandés n'est pas crédible (arnaque marquée vendue, pièce défectueuse) et ne compte pas.
-  Sur Leboncoin, le bot ne sait pas encore distinguer une vente d'une suppression : toutes
-  les annonces parties y sont comptées « retirées ». Visible dans les fiches,
+  Sur Leboncoin, seule une annonce affichant « Article vendu » compte comme vente ; « Un
+  achat est en cours » (souvent une arnaque qui sera annulée puis remise en vente) et
+  « Annonce en pause » restent en ligne. Une annonce remise en vente (même titre particulier
+  ou même vendeur) ne compte qu'une vente. Visible dans les fiches,
   `python -m pc_bot prices` et `/price`.
 - **Voie rapide** : entre deux tournées, les recherches des listes de souhaits sont
   relancées toutes les ~90 s (Leboncoin ~3 min) — `general.watch_fast_lane`.

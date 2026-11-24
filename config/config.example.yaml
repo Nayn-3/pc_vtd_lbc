@@ -118,7 +118,8 @@ sources:
     # (searches_per_cycle par tournée), plus ou moins souvent selon leur "weight".
     # Délais plus longs et pauses plus longues si blocage.
     searches_per_cycle: 5
-    availability_checks_per_cycle: 1
+    # Annonces revérifiées par tournée pour repérer les ventes (« Article vendu »).
+    availability_checks_per_cycle: 3
     # Voie rapide des souhaits : une passe sur deux seulement (~3 min) pour limiter les blocages.
     fast_lane_every: 2
     # Au-delà, les recherches prioritaires (souhaits) passent elles aussi en rotation.
