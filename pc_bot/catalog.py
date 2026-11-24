@@ -671,7 +671,10 @@ class ComponentCatalog:
         if not found:
             return Classification(None, rejection="aucun composant reconnu")
 
-        is_kit = len(KIT_CORE & found.keys()) >= 2 or (
+        # Carte graphique + processeur dans le même titre (« RTX 5070 + Ryzen 7 7800X3D +
+        # alimentation ») : un lot, pas une carte seule à ce prix.
+        gpu_and_cpu = {Category.GPU, Category.CPU} <= found.keys()
+        is_kit = gpu_and_cpu or len(KIT_CORE & found.keys()) >= 2 or (
             KIT_WORDS.search(text) is not None and len(found) >= 2
         )
         if is_kit:

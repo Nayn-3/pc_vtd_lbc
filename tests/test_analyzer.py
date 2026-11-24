@@ -232,3 +232,29 @@ def test_cases_and_coolers_need_a_discount_but_no_resale_margin(analyzer):
     assert (ev.net_margin or 0) < analyzer.pricing["min_net_margin"]
     # La remise reste exigée.
     assert not analyzer.evaluate(listing("Boîtier corsair 5000D", 75, uid="2")).is_deal
+
+
+def test_scam_series_is_rejected_and_not_recorded(analyzer, storage):
+    """Vu sur Vinted : une « RTX 5070 Ti » à 639 € republiée dix fois, chaque copie supprimée."""
+    from datetime import UTC, datetime, timedelta
+
+    first = analyzer.evaluate(listing("MSI RTX 3070 Gaming Trio", 180, uid="1"))
+    storage.save_listing(first.listing, "gpu", "gpu:rtx 3070")
+    storage.mark_checked("vinted:1", "gone")
+    later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    storage.conn.execute("UPDATE listings SET gone_at = ?", (later,))
+    ev = analyzer.evaluate(listing("MSI Geforce RTX 3070 Gaming Trio OC", 180, uid="2"))
+    assert not ev.is_deal
+    assert "republiée" in ev.rejection
+    assert ev.suspicious
+    analyzer.record(ev)
+    assert storage.prices_since("gpu:rtx 3070", datetime.now(UTC) - timedelta(days=1)) == []
+
+
+def test_suspicious_prices_are_not_recorded(analyzer, storage):
+    from datetime import UTC, datetime, timedelta
+
+    ev = analyzer.evaluate(listing("RTX 3070", 30))
+    assert ev.suspicious
+    analyzer.record(ev)
+    assert storage.prices_since("gpu:rtx 3070", datetime.now(UTC) - timedelta(days=1)) == []

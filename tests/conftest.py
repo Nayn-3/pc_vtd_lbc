@@ -23,5 +23,6 @@ def pricing_config():
 def analyzer(storage, pricing_config):
     engine = PriceEngine(storage, history_days=30, min_samples=3)
     # Prix figés pour que les tests ne dépendent pas des recalibrages du catalogue.
-    overrides = {"gpu:rtx 3070": 250, "motherboard:b550": 70, "cpu:ryzen 5 5600": 75}
+    overrides = {"gpu:rtx 3070": 250, "motherboard:b550": 70, "cpu:ryzen 5 5600": 75,
+                 "cpu:ryzen 7 5800x3d": 200}
     return Analyzer(ComponentCatalog.load(overrides), engine, pricing_config)

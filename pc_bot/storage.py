@@ -70,7 +70,17 @@ LISTING_COLUMNS = {
     # Repérage des republications : vendeur et titre normalisé.
     "seller": "TEXT",
     "title_key": "TEXT",
+    # Modèle reconnu (gpu:rtx 3070…), même quand son prix n'est pas mémorisé : sert à
+    # repérer les arnaques republiées en série sous des titres différents.
+    "model_key": "TEXT",
 }
+
+# Sites où une disparition « gone » (sans vente constatée) signifie une annonce supprimée,
+# souvent par la modération : Vinted distingue « vendu » et « supprimé ». Sur Leboncoin,
+# toute annonce partie est « gone » (vente comprise), la règle ne s'y applique donc pas.
+SALE_AWARE_SOURCES = ("vinted",)
+# Annonce supprimée moins de N jours après sa première apparition : arnaque probable.
+FAST_REMOVAL_DAYS = 7
 
 
 @dataclass
@@ -92,6 +102,17 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _fast_removal(source: str, first_seen: str | None, gone_at: str | None,
+                  gone_status: str | None) -> bool:
+    """Annonce supprimée (pas vendue) peu après sa publication, sur un site qui distingue
+    les deux : arnaque retirée par la modération, son prix ne reflète pas le marché."""
+    if source not in SALE_AWARE_SOURCES or gone_status != "gone" or not (first_seen
+                                                                           and gone_at):
+        return False
+    life = datetime.fromisoformat(gone_at) - datetime.fromisoformat(first_seen)
+    return life <= timedelta(days=FAST_REMOVAL_DAYS)
+
+
 class Storage:
     def __init__(self, path: str | Path):
         if str(path) != ":memory:":
@@ -110,6 +131,11 @@ class Storage:
                 "SELECT uid, title FROM listings WHERE title_key IS NULL").fetchall()
             self.conn.executemany("UPDATE listings SET title_key = ? WHERE uid = ?",
                                   [(normalize(title), uid) for uid, title in rows])
+            # Modèle des annonces enregistrées avant l'ajout de la colonne.
+            self.conn.execute(
+                """UPDATE listings SET model_key = (SELECT o.model_key FROM price_observations o
+                                                    WHERE o.uid = listings.uid LIMIT 1)
+                   WHERE model_key IS NULL""")
 
     def close(self) -> None:
         self.conn.close()
@@ -120,23 +146,26 @@ class Storage:
         ).fetchone()
         return StoredListing(*row) if row else None
 
-    def save_listing(self, listing: Listing, category: str | None) -> None:
+    def save_listing(self, listing: Listing, category: str | None,
+                     model_key: str | None = None) -> None:
         now = _now()
         with self.conn:
             self.conn.execute(
                 """INSERT INTO listings (uid, source, title, price, url, category, first_seen,
-                                         last_seen, published_at, seller, title_key)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         last_seen, published_at, seller, title_key,
+                                         model_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(uid) DO UPDATE SET
                        title = excluded.title, price = excluded.price,
                        category = excluded.category, last_seen = excluded.last_seen,
                        published_at = COALESCE(listings.published_at, excluded.published_at),
                        seller = COALESCE(excluded.seller, listings.seller),
-                       title_key = excluded.title_key""",
+                       title_key = excluded.title_key,
+                       model_key = COALESCE(excluded.model_key, listings.model_key)""",
                 (listing.uid, listing.source, listing.title, listing.price, listing.url,
                  category, now, now,
                  listing.published_at.isoformat() if listing.published_at else None,
-                 listing.seller, normalize(listing.title)),
+                 listing.seller, normalize(listing.title), model_key),
             )
 
     def mark_notified(self, uid: str, price: float) -> None:
@@ -158,11 +187,59 @@ class Storage:
             )
 
     def prices_since(self, model_key: str, since: datetime) -> list[float]:
+        """Prix demandés pour un modèle, nettoyés des doublons et des arnaques repérées.
+
+        - une annonce Vinted supprimée vite sans être vendue (arnaque retirée par la
+          modération) ne compte pas ;
+        - une même annonce republiée (même titre particulier, ou même vendeur) ne compte
+          qu'une fois, à son prix le plus récent.
+        """
         rows = self.conn.execute(
-            "SELECT price FROM price_observations WHERE model_key = ? AND observed_at >= ?",
+            """SELECT o.price, l.source, l.title, l.seller, l.first_seen, l.gone_at,
+                      l.gone_status
+               FROM price_observations o LEFT JOIN listings l ON l.uid = o.uid
+               WHERE o.model_key = ? AND o.observed_at >= ?
+               ORDER BY o.observed_at DESC""",
             (model_key, since.isoformat()),
         )
-        return [row[0] for row in rows]
+        prices: list[float] = []
+        seen: set[tuple[str, str, str]] = set()
+        for price, source, title, seller, first_seen, gone_at, gone_status in rows:
+            if source is None:  # prix sans annonce connue (anciennes données, tests)
+                prices.append(price)
+                continue
+            if _fast_removal(source, first_seen, gone_at, gone_status):
+                continue
+            keys = []
+            if title and is_distinctive_title(title):
+                keys.append((source, "title", normalize(title)))
+            if seller:
+                keys.append((source, "seller", seller))
+            if any(key in seen for key in keys):
+                continue
+            seen.update(keys)
+            prices.append(price)
+        return prices
+
+    def removed_twins(self, listing: Listing, model_key: str, days: int = 14,
+                      tolerance: float = 0.01) -> int:
+        """Annonces du même modèle, au même prix, supprimées vite sans être vendues.
+
+        Signature des arnaques en série : la même fausse annonce est republiée depuis de
+        nouveaux comptes, avec un titre un peu différent, à chaque suppression.
+        """
+        if listing.source not in SALE_AWARE_SOURCES:
+            return 0
+        since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+        row = self.conn.execute(
+            """SELECT COUNT(*) FROM listings
+               WHERE source = ? AND uid != ? AND model_key = ? AND first_seen >= ?
+                 AND ABS(price - ?) <= ? * ? AND gone_status = 'gone'
+                 AND julianday(gone_at) - julianday(first_seen) <= ?""",
+            (listing.source, listing.uid, model_key, since, listing.price, tolerance,
+             listing.price, FAST_REMOVAL_DAYS),
+        ).fetchone()
+        return row[0]
 
     def observations_with_titles(self) -> list[tuple[str, str, float, str]]:
         """(uid, modèle, prix, titre) de chaque prix mémorisé dont l'annonce est connue."""
