@@ -98,6 +98,23 @@ class Restarter:
             raise RestartRequested(f"Redémarrage nocturne programmé ({self.at:%H:%M})")
 
 
+def force_restart() -> None:
+    """Redémarre immédiatement depuis n'importe quel thread (chien de garde), même au milieu
+    d'une tournée coincée. Sous macOS et Linux, le processus est remplacé ; sous Windows, il
+    se termine et lancer.bat (ou un nouveau processus) prend le relais."""
+    command = [sys.executable, "-m", "pc_bot", *sys.argv[1:]]
+    os.environ[RESTARTED_ENV] = "1"
+    log.info("Redémarrage forcé du bot...")
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    if os.name == "nt":
+        if not os.environ.get("PC_BOT_SUPERVISED"):
+            subprocess.Popen(command)
+            os._exit(0)
+        os._exit(RESTART_EXIT_CODE)
+    os.execv(sys.executable, command)
+
+
 def restart_process() -> int:
     """Relance le bot avec les mêmes arguments. Ne revient pas, sauf sous Windows."""
     command = [sys.executable, "-m", "pc_bot", *sys.argv[1:]]

@@ -320,7 +320,7 @@ Commandes disponibles pour tous les membres (réponses visibles par eux seuls) :
 | `/pc configs` | coût et marge de chaque configuration de la section `builds` (pièces en stock au prix payé) |
 | `/pc profit parts:ryzen 5 5600, b550, ddr4 16go, rtx 3070, ssd nvme 1to, alim 650w gold sale_price:700 costs:60` | chiffrer une configuration à la volée |
 
-Chaque modèle surveillé ajoute une recherche : 3 souhaits par personne et 8 modèles
+Chaque modèle surveillé ajoute une recherche : 6 souhaits par personne et 8 modèles
 différents au maximum (section `discord` de la configuration). Sur Leboncoin, au-delà
 de 3 recherches prioritaires, les souhaits passent en rotation. Les membres doivent
 autoriser les messages privés venant des membres du serveur (paramètres de
@@ -414,11 +414,30 @@ utilisées par une config affichent « 🧩 Utile pour ta config … ».
 - **Surveillance** : message dans le salon par défaut si une source ne renvoie plus rien
   depuis 30 min, puis quand elle repart ; **résumé quotidien** à 21 h (affaires du jour,
   ventes, blocages, modèles qui partent le plus vite) — `general.health`.
+- **Chien de garde** : un thread séparé vérifie le bot chaque minute, même pendant une
+  tournée. Si une tournée est bloquée depuis 20 min, ou qu'une source ne renvoie plus rien
+  depuis 30 min (hors pause volontaire après un blocage), il prévient **tout de suite** sur
+  Discord puis **redémarre le bot**, ce qui suffit souvent ; un message confirme ensuite que la
+  panne est réglée. Au plus un redémarrage automatique par heure et 4 par 24 h. Il repère aussi
+  la **mise en veille de l'ordinateur** (pas une panne : il l'explique au réveil, sans
+  redémarrer) — `general.watchdog`.
+- **Prix de référence réactifs** : les 14 derniers jours servent en priorité quand ils ont assez
+  de données (5 ventes ou 8 annonces), sinon les 30 jours ; les ventes constatées passent avant
+  les prix demandés — `pricing.recent_days`.
 
 Arnaques en série : sur Vinted, une annonce au même prix qu'un article du même modèle
 supprimé peu avant par la plateforme (souvent la même fausse annonce republiée depuis un
 nouveau compte, sous un titre un peu différent) est écartée, sans alerte ni prix mémorisé.
 Un titre citant une carte graphique **et** un processeur est un lot, pas une carte seule.
+
+Autres signaux d'arnaque, qui écartent l'annonce sans alerte ni prix mémorisé :
+- **vendeur Leboncoin** (lu sur la page de l'annonce, seulement pour les affaires) : compte
+  sans aucun avis, ou créé il y a moins de 3 mois (« Membre depuis »), qui vend à au moins
+  10 % sous le marché — `pricing.scam_guard` ;
+- **paiement ou contact hors plateforme** dans le texte : virement uniquement, PayPal entre
+  amis, WhatsApp, Telegram, Western Union, mandat cash… (« pas de virement » ne compte pas) ;
+- **« lire la description »** dans le titre avec un prix à 40 % ou plus sous le marché : défaut
+  ou condition cachée presque à coup sûr.
 
 Après une mise à jour qui change la reconnaissance des modèles, lance
 `python -m pc_bot clean-history` pour rattacher l'historique aux nouvelles clés.

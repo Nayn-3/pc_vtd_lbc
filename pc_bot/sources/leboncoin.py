@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from ..config import Search
 from ..http import HTTPStatusError
 from ..models import Listing
+from ..text import normalize
 from .base import Source, to_float
 from .embedded import collect, next_data, walk_dicts
 
@@ -97,6 +98,30 @@ class LeboncoinSource(Source):
             return "gone" if exc.status in (404, 410) else None
         return availability_from_page(listing_id, page.text)
 
+    def enrich(self, listing: Listing) -> None:
+        """Ouvre l'annonce : réputation du vendeur (avis, ancienneté du compte) et état."""
+        if not self.config.get("fetch_descriptions", True) or listing.seller_checked:
+            return
+        try:
+            page = self.client.get(listing.url, headers={"Accept": "text/html",
+                                                         "Referer": f"{SITE}/"})
+        except HTTPStatusError as exc:
+            if exc.status in (404, 410):
+                listing.unavailable = True
+            log.info("leboncoin : annonce %s non lue (%s)", listing.uid, exc)
+            return
+        if availability_from_page(listing.id, page.text) in ("sold", "gone"):
+            listing.unavailable = True
+            return
+        ad, _ = find_ad(listing.id, page.text)
+        if ad is not None and ad.get("body"):
+            listing.description = ad["body"]
+        reviews, rating, since = seller_reputation(page.text)
+        if reviews is not None and listing.seller_reviews is None:
+            listing.seller_reviews, listing.seller_rating = reviews, rating
+        listing.seller_since = since or listing.seller_since
+        listing.seller_checked = True
+
     def build_search_url(self, search: Search) -> str:
         params: dict[str, Any] = {"text": search.query, "sort": "time", "order": "desc"}
         if self.config.get("title_only", True):
@@ -143,23 +168,68 @@ TRANSACTION_BANNERS = (
 AD_PAGE = "/ad/[cat]/[id]"
 
 
+def find_ad(listing_id: str, page: str) -> tuple[dict[str, Any] | None, str | None]:
+    """(annonce, None) si la page la contient ; sinon (None, "gone") pour une annonce
+    introuvable, ou (None, None) quand la page ne permet pas de conclure."""
+    data = next_data(page)
+    if data is None:
+        return None, None
+    ad = next((d for d in walk_dicts(data) if str(d.get("list_id")) == listing_id), None)
+    if ad is not None:
+        return ad, None
+    props = data.get("props", {}).get("pageProps", {})
+    if data.get("page") == AD_PAGE or props.get("ad", "absent") is None:
+        return None, "gone"  # « Annonce introuvable » : page d'annonce sans annonce
+    return None, None  # autre page (accueil, captcha…)
+
+
 def availability_from_page(listing_id: str, page: str) -> str | None:
+    ad, missing = find_ad(listing_id, page)
+    if ad is not None:
+        # État de la transaction (relevé le 24/11/2026 : « pending » pendant un achat en
+        # cours). Un achat en cours n'est pas une vente : les arnaques y passent souvent avant
+        # que le vendeur annule pour réclamer un virement.
+        transaction = str((ad_attributes(ad).get("transaction_status") or {}).get("value")
+                          or "").lower()
+        if transaction == "sold":
+            return "sold"
+        if transaction:
+            return "active"
     for pattern, status in TRANSACTION_BANNERS:
         if pattern.search(page):
             return status
-    data = next_data(page)
-    if data is None:
-        return None  # page inattendue : on ne conclut rien
-    ad = next((d for d in walk_dicts(data) if str(d.get("list_id")) == listing_id), None)
     if ad is None:
-        props = data.get("props", {}).get("pageProps", {})
-        if data.get("page") == AD_PAGE or props.get("ad", "absent") is None:
-            return "gone"  # « Annonce introuvable » : page d'annonce sans annonce
-        return None  # autre page (accueil, captcha…) : on ne conclut rien
+        return missing
     status = str(ad.get("status") or "active").lower()
     if status == "active":
         return "active"
     return "sold" if "sold" in status else "gone"
+
+
+RATING = re.compile(r"Utilisateur noté ([\d.,]+) sur cinq, sur la base de (\d+) avis")
+MEMBER_SINCE = re.compile(r">\s*Membre depuis (\w+) (\d{4})\s*<")
+MONTHS = {name: i for i, name in enumerate(
+    ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre",
+     "octobre", "novembre", "decembre"], start=1)}
+
+
+def seller_reputation(page: str) -> tuple[int | None, float | None, date | None]:
+    """(nombre d'avis, note de 0 à 1, date de création du compte) du vendeur.
+
+    Lu dans le bloc vendeur de l'annonce, entre le lien vers son profil et « Membre
+    depuis … ». Un bloc vendeur sans note signifie aucun avis ; sans bloc, tout est inconnu.
+    """
+    start = page.find("/profile/")
+    member = MEMBER_SINCE.search(page, start) if start >= 0 else None
+    if member is None:
+        return None, None, None
+    month = MONTHS.get(normalize(member.group(1)))
+    since = date(int(member.group(2)), month, 1) if month else None
+    rating = RATING.search(page, start, member.start())
+    if rating is None:
+        return 0, None, since
+    score = float(rating.group(1).replace(",", ".")) / 5
+    return int(rating.group(2)), score, since
 
 
 def ad_attributes(ad: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -218,4 +288,6 @@ def parse_ad(ad: dict[str, Any]) -> Listing | None:
         seller_reviews=int(reviews) if reviews is not None else None,
         seller_rating=rating,
         condition=condition.get("value_label"),
+        # Avis et ancienneté du compte : lus sur la page de l'annonce si elle est intéressante.
+        seller_checked=False,
     )
