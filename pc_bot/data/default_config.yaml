@@ -154,6 +154,9 @@ sources:
     # Au-delà, les recherches prioritaires (souhaits) passent elles aussi en rotation.
     max_priority_searches: 3
     http:
+      # DataDome refuse (HTTP 403) l'empreinte de Chrome 136, celle de « chrome » dans
+      # curl_cffi 0.17 (relevé le 30/12/2026) ; celle de Chrome 131 passe.
+      impersonate: chrome131
       min_delay: 8
       max_delay: 20
       block_cooldown_minutes: 30
