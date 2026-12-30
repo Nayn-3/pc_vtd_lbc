@@ -26,6 +26,9 @@ API_URL = "https://api.leboncoin.fr/finder/search"
 API_KEY = "ba0c2dad52b3ec"
 PARIS = ZoneInfo("Europe/Paris")
 SESSION_MAX_AGE = 45 * 60
+# Modes d'envoi (hors « face_to_face », main propre). Le site ignore désormais
+# « shippable=1 » dans l'URL (relevé le 30/12/2026 : ~40 % de main propre par page).
+SHIPPING_TYPES = "mondial_relay,colissimo,shop2shop,courrier_suivi,click_and_collect"
 
 
 class LeboncoinSource(Source):
@@ -127,7 +130,7 @@ class LeboncoinSource(Source):
         if self.config.get("title_only", True):
             params["search_in"] = "subject"
         if self.config.get("shippable_only", True):
-            params["shippable"] = 1
+            params["shipping_type"] = SHIPPING_TYPES
         if search.max_price:
             params["price"] = f"5-{int(search.max_price)}"
         if self.config.get("category"):

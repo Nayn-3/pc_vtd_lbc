@@ -62,7 +62,7 @@ def test_html_mode_reads_next_data():
     source = LeboncoinSource(client, {})
     assert len(source.search(Search("b550", max_price=200))) == 2  # main propre exclue
     url = client.calls[-1][1]
-    assert "shippable=1" in url and "price=5-200" in url and "text=b550" in url
+    assert "shipping_type=mondial_relay%2C" in url and "price=5-200" in url and "text=b550" in url
     assert "search_in=subject" in url
 
 
