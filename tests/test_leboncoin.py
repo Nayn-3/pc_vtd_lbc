@@ -97,3 +97,11 @@ def test_parse_ad_reads_seller_rating():
                                            {"key": "rating_score", "value": "0.95"}]
     listing = parse_ad(ad)
     assert (listing.seller_reviews, listing.seller_rating) == (14, 0.95)
+
+
+def test_default_config_uses_a_fingerprint_datadome_accepts():
+    # « chrome » (Chrome 136 dans curl_cffi 0.17) est refusé en 403 par DataDome.
+    from pc_bot.config import load_default_config
+
+    config = load_default_config()
+    assert config["sources"]["leboncoin"]["http"]["impersonate"] == "chrome131"

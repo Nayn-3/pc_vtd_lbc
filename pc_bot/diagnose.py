@@ -18,7 +18,7 @@ from .http import BROWSER_HEADERS
 from .sources.leboncoin import API_KEY, API_URL, extract_ads_from_html, parse_ad
 from .sources.vinted import extract_catalog_items, parse_item
 
-IMPERSONATIONS = ["chrome", "safari", "firefox", "edge"]
+IMPERSONATIONS = ["chrome", "chrome131", "safari", "firefox", "edge"]
 VINTED = "https://www.vinted.fr"
 LEBONCOIN = "https://www.leboncoin.fr"
 PAUSE = 2.0
