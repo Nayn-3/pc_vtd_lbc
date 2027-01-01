@@ -128,6 +128,13 @@ SSD_GENERATION = re.compile(r"\b(?:gen|pcie)\s*([345])\b")
 SSD_EXCLUDE = re.compile(r"\b(externe|usb|portable)\b")
 SIZE_TB = re.compile(r"\b(\d{1,2})\s*(?:to|tb)\b")
 SIZE_GB = re.compile(r"\b(\d{3,4})\s*(?:go|gb)\b")
+# « 1,5To », « 1.92 TB » : à lire avant la normalisation, qui efface la virgule et donnait
+# « 1 5to », lu 5 To. Le chiffre de gauche ne doit pas finir un autre nombre ou un nom
+# (« PCIe 4.0,2To », « M.2,2To », « Gen4,1To »).
+DECIMAL_TB = re.compile(r"(?<![\w.,])(\d{1,2})[.,](\d{1,2})\s*(?:to|tb)\b", re.IGNORECASE)
+# Mots suivis d'un numéro qui n'est pas une capacité : « SATA 3,1To » est un SATA 3 de 1 To.
+NUMBERED_WORD = re.compile(r"\b(?:gen|pcie|sata|usb|ddr|nv|ps|windows|win)\s*$", re.IGNORECASE)
+MIN_DECIMAL_GB = 240
 
 PSU_WORD = re.compile(r"\b(alimentation|alim|psu|alimentatore|fuente|netzteil)\b")
 PSU_WATTS = re.compile(r"\b(\d{3,4})\s*(?:w|watts?)\b")
@@ -222,6 +229,18 @@ def _suffix(raw: str | None) -> str:
 
 def _cited_only(text: str, match: re.Match[str]) -> bool:
     return any(word in CONTEXT_WORDS for word in preceding_words(text, match.start(), 3))
+
+
+def whole_capacities(raw: str) -> str:
+    """Réécrit les capacités à virgule en nombre entier : « 1,5To » -> « 1500 go »."""
+    def rewrite(match: re.Match[str]) -> str:
+        whole, decimals = match.groups()
+        capacity = int(whole) * 1000 + int(decimals.ljust(3, "0"))
+        if capacity < MIN_DECIMAL_GB or NUMBERED_WORD.search(raw[:match.start()]):
+            return match.group(0)
+        return f"{capacity // 1000} to" if capacity % 1000 == 0 else f"{capacity} go"
+
+    return DECIMAL_TB.sub(rewrite, raw)
 
 
 class ComponentCatalog:
@@ -434,8 +453,9 @@ class ComponentCatalog:
         capacity = max(sizes)
         # Type lu juste après la capacité retenue : « 500 GB M.2-SSD + 250 GB SATA-SSD » est un
         # NVMe de 500 Go (lu SATA le 13/11/2026 à cause du second disque).
-        label_size = f"{capacity // 1000}" if capacity >= 1000 else f"{capacity}"
-        unit = r"(?:to|tb)" if capacity >= 1000 else r"(?:go|gb)"
+        in_tb = capacity >= 1000 and capacity % 1000 == 0
+        label_size = f"{capacity // 1000}" if in_tb else f"{capacity}"
+        unit = r"(?:to|tb)" if in_tb else r"(?:go|gb)"
         local = re.search(rf"((?:\S+\s+){{0,3}})\b{label_size}\s*{unit}\b((?:\s+\S+){{0,4}})",
                           text)
         nearby = f"{local.group(1)} {local.group(2)}" if local else ""
@@ -447,7 +467,8 @@ class ComponentCatalog:
             sata = "sata" in text.split() or re.search(r"\b(?:870|860) evo\b", text)
             kind = "nvme" if not sata and (SSD_NVME.search(text)
                                            or not SSD_SATA_HINT.search(text)) else "sata"
-        size_label = f"{capacity // 1000} To" if capacity >= 1000 else f"{capacity} Go"
+        size_label = (f"{capacity / 1000:g} To".replace(".", ",") if capacity >= 1000
+                      else f"{capacity} Go")
         price = cfg["price_per_tb"][kind] * max(capacity, 500) / 1000
         key = f"{kind}-{capacity}"
         label = f"SSD {'NVMe' if kind == 'nvme' else 'SATA'} {size_label}"
@@ -634,7 +655,7 @@ class ComponentCatalog:
 
     def classify(self, title: str, include_full_pcs: bool = False,
                  description: str = "") -> Classification:
-        text = normalize(title)
+        text = normalize(whole_capacities(title))
         if WANTED.search(text):
             return Classification(None, rejection="annonce de recherche, pas de vente")
         if EXCHANGE.search(text):
@@ -654,7 +675,8 @@ class ComponentCatalog:
             if not include_full_pcs:
                 return Classification(None, rejection="PC complet")
             # La configuration est souvent détaillée dans la description plutôt que le titre.
-            return self.classify_full_pc(f"{text} {normalize(description[:1500])}")
+            details = normalize(whole_capacities(description[:1500]))
+            return self.classify_full_pc(f"{text} {details}")
 
         found = {category: detect(text) for category, detect in self.detectors}
         found = {category: comps for category, comps in found.items() if comps}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from .models import ConditionReport, ConditionStatus, Listing
-from .text import find_affirmed, normalize
+from .text import find_affirmed, normalize, normalize_sentences
 
 # Défauts rédhibitoires : jamais intéressants, même à très bas prix.
 FATAL = [
@@ -101,9 +101,10 @@ def _mask(text: str, pattern: re.Pattern[str]) -> str:
 
 
 def analyze_condition(listing: Listing) -> ConditionReport:
-    text = normalize(listing.text)
+    # Une négation ne vaut que dans sa phrase : « Vendue sans boîte. Artefacts à l'écran. »
+    text, starts = normalize_sentences(listing.text)
 
-    fatal = [label for pattern, label in _FATAL if find_affirmed(pattern, text)]
+    fatal = [label for pattern, label in _FATAL if find_affirmed(pattern, text, starts)]
     if fatal:
         return ConditionReport(ConditionStatus.DEFECTIVE, issues=fatal)
 
@@ -111,15 +112,15 @@ def analyze_condition(listing: Listing) -> ConditionReport:
     warnings: list[str] = []
     masked = text
     for pattern, label, fix in _REPAIRABLE:
-        if find_affirmed(pattern, text):
+        if find_affirmed(pattern, text, starts):
             issues.append(f"{label.capitalize()} : {fix}.")
         masked = _mask(masked, pattern)
     for pattern, label in _COSMETIC:
-        if find_affirmed(pattern, text):
+        if find_affirmed(pattern, text, starts):
             warnings.append(f"Défaut mineur : {label}.")
         masked = _mask(masked, pattern)
 
-    has_symptom = find_affirmed(SYMPTOMS, masked) is not None
+    has_symptom = find_affirmed(SYMPTOMS, masked, starts) is not None
     if issues:
         status = ConditionStatus.REPAIRABLE
     elif has_symptom:
@@ -132,12 +133,12 @@ def analyze_condition(listing: Listing) -> ConditionReport:
 
     positives = []
     for pattern, label in _POSITIVES:
-        match = find_affirmed(pattern, text)
+        match = find_affirmed(pattern, text, starts)
         if match and "plus" not in text[: match.start()].split()[-2:] and label not in positives:
             positives.append(label)
     if "Annoncé neuf ou jamais utilisé" in positives and "État comme neuf" in positives:
         positives.remove("Annoncé neuf ou jamais utilisé")
-    warnings += [label for pattern, label in _RISKS if find_affirmed(pattern, text)]
+    warnings += [label for pattern, label in _RISKS if find_affirmed(pattern, text, starts)]
 
     if listing.condition:
         vinted_state = normalize(listing.condition)

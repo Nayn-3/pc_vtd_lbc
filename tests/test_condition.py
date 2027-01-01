@@ -78,3 +78,34 @@ def test_positives_and_risks():
 def test_expired_warranty_is_not_a_positive():
     report = analyze_condition(make("RTX 3070", "Plus sous garantie, sans facture"))
     assert report.positives == []
+
+
+@pytest.mark.parametrize(
+    ("description", "status"),
+    [
+        # Une négation ne vaut que dans sa phrase.
+        ("Vendue sans boîte. Artefacts à l'écran.", ConditionStatus.DEFECTIVE),
+        ("Vendue sans boîte.Artefacts à l'écran", ConditionStatus.DEFECTIVE),
+        ("Aucune facture. Code 43 sous Windows.", ConditionStatus.DEFECTIVE),
+        ("Carte sans facture ; crash en jeu", ConditionStatus.DEFECTIVE),
+        ("Pas de crash\nCode 43", ConditionStatus.DEFECTIVE),
+        ("Jamais ouverte ! Ventilateur HS.", ConditionStatus.REPAIRABLE),
+        ("Aucun artefact, aucun problème", ConditionStatus.OK),
+        ("Pas d'artefacts. Pas de crash.", ConditionStatus.OK),
+        ("Aucun M.2 HS", ConditionStatus.OK),
+        # Phrase coupée par un retour à la ligne.
+        ("La carte ne fonctionne\nplus", ConditionStatus.DEFECTIVE),
+        ("Carte tombée dans\nl'eau", ConditionStatus.DEFECTIVE),
+        ("Erreur code\n43", ConditionStatus.DEFECTIVE),
+        ("Ventilateur\nHS", ConditionStatus.REPAIRABLE),
+        ("Aucun\nproblème", ConditionStatus.OK),
+        ("Testée, pas de\n\ncrash", ConditionStatus.OK),
+    ],
+)
+def test_negation_is_limited_to_its_sentence(description, status):
+    assert analyze_condition(make("RTX 3080", description)).status is status
+
+
+def test_negation_in_title_does_not_reach_description():
+    report = analyze_condition(make("RTX 3070 sans boîte", "Artefacts à l'écran"))
+    assert report.status is ConditionStatus.DEFECTIVE

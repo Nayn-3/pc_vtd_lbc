@@ -2,7 +2,7 @@ import pytest
 
 from pc_bot.catalog import ComponentCatalog
 from pc_bot.models import Category
-from pc_bot.text import find_affirmed, normalize
+from pc_bot.text import find_affirmed, normalize, normalize_sentences
 
 
 @pytest.fixture(scope="module")
@@ -540,3 +540,49 @@ def test_older_ssd_generation_is_worth_less(catalog):
     gen5 = catalog.classify("Crucial T700 1To").components[0]
     assert gen3.ref_price < gen4.ref_price < gen5.ref_price
     assert gen3.label == "SSD NVMe 1 To (PCIe 3.0)"
+
+
+@pytest.mark.parametrize("text", [
+    "Carte Mère B550-M (Très bon état) !", "Sans boîte.\r\n\r\nPort M.2 ; 2.5 pouces… ok ?",
+    "Aucun\nproblème", "...", "",
+])
+def test_normalize_sentences_gives_the_same_text_as_normalize(text):
+    normalized, starts = normalize_sentences(text)
+    assert normalized == normalize(text)
+    assert all(start == 0 or normalized[start - 1] == " " for start in starts)
+
+
+@pytest.mark.parametrize(("title", "key", "label"), [
+    ("SSD Samsung NVMe 1,5To", "ssd:nvme-1500", "SSD NVMe 1,5 To"),
+    ("SSD Samsung NVMe 1.5 TB", "ssd:nvme-1500", "SSD NVMe 1,5 To"),
+    ("SSD Samsung NVMe 1500 Go", "ssd:nvme-1500", "SSD NVMe 1,5 To"),
+    ("SSD Samsung NVMe 1,6To", "ssd:nvme-1600", "SSD NVMe 1,6 To"),
+    ("SSD Samsung NVMe 0,5 To", "ssd:nvme-500", "SSD NVMe 500 Go"),
+    ("SSD Samsung NVMe 1,0 To", "ssd:nvme-1000", "SSD NVMe 1 To"),
+    ("SSD Samsung 1.92TB SATA", "ssd:sata-1920", "SSD SATA 1,92 To"),
+    ("SSD Samsung NVMe 3,84 To", "ssd:nvme-3840", "SSD NVMe 3,84 To"),
+    ("SSD Samsung NVMe PCIe 4.0 1,5To", "ssd:nvme-1500-gen4", "SSD NVMe 1,5 To (PCIe 4.0)"),
+    ("SSD Samsung 2,5 pouces SATA 3 1,92 To", "ssd:sata-1920", "SSD SATA 1,92 To"),
+])
+def test_decimal_ssd_capacities(catalog, title, key, label):
+    component, = catalog.classify(title).components
+    assert (component.key, component.label) == (key, label)
+
+
+@pytest.mark.parametrize(("title", "key"), [
+    ("SSD Kingston NV 2 1To NVMe", "ssd:nvme-1000"),
+    ("SSD WD Black PS 5 2To NVMe", "ssd:nvme-2000"),
+    ("SSD Samsung Windows 11 1To NVMe", "ssd:nvme-1000"),
+    ("SSD Samsung 2.5 1To", "ssd:sata-1000"),
+    ("SSD Samsung SATA 3,1To", "ssd:sata-1000"),
+    ("SSD Samsung NVMe M.2,2To", "ssd:nvme-2000"),
+    ("SSD Samsung NVMe PCIe 4.0,2To", "ssd:nvme-2000-gen4"),
+])
+def test_other_numbers_are_not_part_of_the_ssd_capacity(catalog, title, key):
+    assert keys(catalog.classify(title)) == [key]
+
+
+def test_decimal_ssd_capacity_in_full_pc_description(catalog):
+    result = catalog.classify("PC Gamer Ryzen 5 5600 RTX 3060", include_full_pcs=True,
+                              description="16 Go DDR4, SSD NVMe 1,5 To")
+    assert {"ssd:nvme-1500", "ram:ddr4-16"} <= set(keys(result))
